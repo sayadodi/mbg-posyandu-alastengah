@@ -21,23 +21,28 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 
-        // CSP ketat: blokir script pihak ketiga, object/embed, framing clickjacking, dan form exfiltration
-        $csp = implode('; ', [
-            "default-src 'self'",
-            "script-src 'self' 'unsafe-inline'",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            "font-src 'self' https://fonts.gstatic.com data:",
-            "img-src 'self' data: blob:",
-            "connect-src 'self'",
-            "object-src 'none'",
-            "base-uri 'self'",
-            "form-action 'self'",
-            "frame-ancestors 'none'",
-        ]);
-        $response->headers->set('Content-Security-Policy', $csp);
+        // Header dokumen panjang (CSP, Permissions-Policy, COOP) hanya diperlukan pada respons non-redirect
+        // agar respons 302 (seperti /logout & /login) tetap ringkas di bawah batas proxy buffer shared hosting (openresty)
+        if (! $response->isRedirection()) {
+            $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+            $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+
+            // CSP ketat: blokir script pihak ketiga, object/embed, framing clickjacking, dan form exfiltration
+            $csp = implode('; ', [
+                "default-src 'self'",
+                "script-src 'self' 'unsafe-inline'",
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+                "font-src 'self' https://fonts.gstatic.com data:",
+                "img-src 'self' data: blob:",
+                "connect-src 'self'",
+                "object-src 'none'",
+                "base-uri 'self'",
+                "form-action 'self'",
+                "frame-ancestors 'none'",
+            ]);
+            $response->headers->set('Content-Security-Policy', $csp);
+        }
 
         if ($request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
