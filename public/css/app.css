@@ -1,0 +1,410 @@
+/* =========================================================
+   MBG DataReader — Metronic 8 (Bootstrap 5.3) overrides
+   ========================================================= */
+
+:root,
+[data-bs-theme="light"] {
+    --bs-primary: #059669;            /* emerald-600 */
+    --bs-primary-rgb: 5, 150, 105;
+    --bs-primary-active: #047857;
+    --bs-primary-light: #d1fae5;
+    --bs-primary-inverse: #ffffff;
+
+    --bs-link-color: #059669;
+    --bs-link-color-rgb: 5, 150, 105;
+    --bs-link-hover-color: #047857;
+    --bs-link-hover-color-rgb: 4, 120, 87;
+}
+
+[data-bs-theme="dark"] {
+    --bs-primary: #10b981;            /* emerald-500 */
+    --bs-primary-rgb: 16, 185, 129;
+    --bs-primary-active: #34d399;
+    --bs-primary-light: rgba(16, 185, 129, 0.16);
+    --bs-primary-inverse: #052e16;
+
+    --bs-link-color: #34d399;
+    --bs-link-color-rgb: 52, 211, 153;
+    --bs-link-hover-color: #6ee7b7;
+    --bs-link-hover-color-rgb: 110, 231, 183;
+}
+
+/* ---------- Tombol ---------- */
+.btn-primary {
+    --bs-btn-color: #ffffff;
+    --bs-btn-bg: #059669;
+    --bs-btn-border-color: #059669;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #047857;
+    --bs-btn-hover-border-color: #047857;
+    --bs-btn-focus-shadow-rgb: 5, 150, 105;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: #065f46;
+    --bs-btn-active-border-color: #065f46;
+    --bs-btn-disabled-color: #ffffff;
+    --bs-btn-disabled-bg: #059669;
+    --bs-btn-disabled-border-color: #059669;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #059669;
+    --bs-btn-border-color: #059669;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #059669;
+    --bs-btn-hover-border-color: #059669;
+    --bs-btn-focus-shadow-rgb: 5, 150, 105;
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: #047857;
+    --bs-btn-active-border-color: #047857;
+    --bs-btn-disabled-color: #059669;
+    --bs-btn-disabled-border-color: #059669;
+}
+
+[data-bs-theme="dark"] .btn-primary {
+    --bs-btn-color: #052e16;
+    --bs-btn-bg: #10b981;
+    --bs-btn-border-color: #10b981;
+    --bs-btn-hover-color: #052e16;
+    --bs-btn-hover-bg: #34d399;
+    --bs-btn-hover-border-color: #34d399;
+    --bs-btn-active-color: #052e16;
+    --bs-btn-active-bg: #6ee7b7;
+    --bs-btn-active-border-color: #6ee7b7;
+    --bs-btn-focus-shadow-rgb: 16, 185, 129;
+    --bs-btn-disabled-color: #052e16;
+    --bs-btn-disabled-bg: #10b981;
+    --bs-btn-disabled-border-color: #10b981;
+}
+
+[data-bs-theme="dark"] .btn-outline-primary {
+    --bs-btn-color: #34d399;
+    --bs-btn-border-color: #34d399;
+    --bs-btn-hover-color: #052e16;
+    --bs-btn-hover-bg: #34d399;
+    --bs-btn-hover-border-color: #34d399;
+    --bs-btn-active-color: #052e16;
+    --bs-btn-active-bg: #6ee7b7;
+    --bs-btn-active-border-color: #6ee7b7;
+    --bs-btn-disabled-color: #34d399;
+    --bs-btn-disabled-border-color: #34d399;
+}
+
+/* ---------- Keamanan layout ---------- */
+html,
+body {
+    max-width: 100vw;
+    overflow-x: hidden;
+}
+
+.app-wrapper,
+.app-main,
+.app-content,
+#kt_app_content_container,
+.app-container {
+    min-width: 0;
+}
+
+.table-responsive {
+    width: 100%;
+}
+
+/* ---------- Header (Solid Opaque saat Scroll Desktop & Mobile) ---------- */
+#kt_app_header {
+    background-color: #ffffff !important;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    z-index: 100;
+}
+
+[data-bs-theme="dark"] #kt_app_header {
+    background-color: #1e1e2d !important;
+    border-bottom-color: #2b2b40;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+}
+
+/* ---------- Sidebar ---------- */
+@media (min-width: 992px) {
+    [data-kt-app-sidebar-minimize="on"] {
+        --bs-app-sidebar-width: 78px;
+    }
+}
+
+#kt_app_sidebar .menu-link {
+    border-radius: 0.475rem;
+}
+
+#kt_app_sidebar .menu-link.active {
+    background-color: var(--bs-primary-light);
+}
+
+#kt_app_sidebar .menu-link.active .menu-title,
+#kt_app_sidebar .menu-link.active .menu-icon i {
+    color: var(--bs-primary);
+}
+
+#kt_app_sidebar .menu-link:hover .menu-title,
+#kt_app_sidebar .menu-link:hover .menu-icon i {
+    color: var(--bs-primary);
+}
+
+#kt_app_sidebar_toggle i {
+    transition: transform 0.2s ease;
+}
+
+[data-kt-app-sidebar-minimize="on"] #kt_app_sidebar_toggle i {
+    transform: rotate(180deg);
+}
+
+[data-kt-app-sidebar-minimize="on"] .app-sidebar-logo-default {
+    display: none;
+}
+
+[data-kt-app-sidebar-minimize="on"] .app-sidebar .menu-heading {
+    visibility: hidden;
+}
+
+/* ---------- Dashboard ---------- */
+.mbg-stat-card {
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.mbg-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0.75rem 1.75rem rgba(15, 23, 42, 0.10);
+    border-color: var(--bs-primary);
+}
+
+.mbg-stat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.75rem;
+    flex-shrink: 0;
+}
+
+.mbg-icon-bumil {
+    background-color: rgba(244, 63, 94, 0.12);
+    color: #e11d48;
+}
+
+.mbg-icon-busui {
+    background-color: rgba(168, 85, 247, 0.12);
+    color: #9333ea;
+}
+
+.mbg-icon-batita {
+    background-color: rgba(245, 158, 11, 0.12);
+    color: #d97706;
+}
+
+.mbg-icon-balita {
+    background-color: rgba(5, 150, 105, 0.12);
+    color: #059669;
+}
+
+[data-bs-theme="dark"] .mbg-icon-balita {
+    color: #34d399;
+}
+
+/* ---------- Kartu Mobile (Penerima & Master Ibu: Hijau / Kuning / Merah) ---------- */
+.mbg-mobile-card-list {
+    background-color: #f1f5f9;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+}
+
+.mbg-mobile-card {
+    background-color: #ffffff;
+    border: 1px solid #86efac;
+    border-left: 4px solid #059669;
+    border-radius: 0.75rem;
+    padding: 1rem;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.08);
+}
+
+.mbg-mobile-card.is-warning {
+    background-color: #fffdf5;
+    border-color: #fbbf24;
+    border-left: 4px solid #d97706;
+    box-shadow: 0 2px 10px rgba(217, 119, 6, 0.12);
+}
+
+.mbg-mobile-card.is-danger {
+    background-color: #fffbfa;
+    border-color: #f87171;
+    border-left: 4px solid #dc2626;
+    box-shadow: 0 2px 10px rgba(220, 38, 38, 0.12);
+}
+
+[data-bs-theme="dark"] .mbg-mobile-card-list {
+    background-color: #151521;
+}
+
+[data-bs-theme="dark"] .mbg-mobile-card {
+    background-color: #1a2420;
+    border-color: #166534;
+    border-left-color: #10b981;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] .mbg-mobile-card.is-warning {
+    background-color: #262117;
+    border-color: #b45309;
+    border-left-color: #f59e0b;
+}
+
+[data-bs-theme="dark"] .mbg-mobile-card.is-danger {
+    background-color: #271a1f;
+    border-color: #b91c1c;
+    border-left-color: #ef4444;
+}
+
+/* ---------- Modal kustom ---------- */
+.mbg-modal-backdrop {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background-color: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(2px);
+    overflow-y: auto;
+}
+
+.mbg-modal-backdrop.is-open {
+    display: flex;
+}
+
+.mbg-modal-dialog {
+    width: 100%;
+    max-width: 36rem;
+    margin: auto;
+    box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, 0.25);
+}
+
+.mbg-modal-dialog.mbg-modal-sm {
+    max-width: 30rem;
+}
+
+.mbg-modal-dialog .card-body {
+    max-height: calc(100vh - 14rem);
+    overflow-y: auto;
+}
+
+.mbg-modal-dialog .form-control,
+.mbg-modal-dialog .form-select {
+    width: 100%;
+}
+
+/* ---------- Navigasi parsial (PJAX) ---------- */
+#mbg-nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0;
+    background-color: var(--bs-primary);
+    z-index: 10000;
+    opacity: 0;
+    transition: width 0.25s ease, opacity 0.2s ease;
+    pointer-events: none;
+}
+
+#mbg-nav-progress.is-active {
+    opacity: 1;
+}
+
+#kt_app_content_container.mbg-is-loading {
+    opacity: 0.6;
+    transition: opacity 0.12s ease;
+}
+
+/* ---------- Select2 & Flatpickr ---------- */
+.select2-container--open,
+.flatpickr-calendar {
+    z-index: 10050 !important;
+}
+
+.card-header .select2-container {
+    min-width: 175px;
+}
+
+.select2-container--bootstrap5 .select2-selection--single {
+    min-height: calc(1.5em + 1.55rem + 2px);
+    display: flex;
+    align-items: center;
+}
+
+.flatpickr-input.form-control[readonly] {
+    background-color: var(--bs-body-bg);
+}
+
+.flatpickr-current-month {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-top: 0 !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-current-month .flatpickr-year-select {
+    font-family: inherit !important;
+    font-size: 1rem !important;
+    font-weight: 600 !important;
+    color: var(--bs-gray-800) !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0.35rem;
+    cursor: pointer;
+    height: auto !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+    padding: 0.2rem 0.35rem !important;
+    outline: none;
+    width: auto !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months:hover,
+.flatpickr-current-month .flatpickr-year-select:hover {
+    background: var(--bs-gray-100) !important;
+}
+
+/* ---------- Cegah auto-zoom input di iOS / HP ---------- */
+@media (max-width: 991.98px) {
+    input,
+    select,
+    textarea,
+    .form-control,
+    .form-control-sm,
+    .form-control-lg,
+    .form-select,
+    .form-select-sm,
+    .select2-container--bootstrap5 .select2-selection,
+    .select2-container--bootstrap5 .select2-selection__rendered,
+    .select2-container--bootstrap5 .select2-search__field,
+    .flatpickr-input {
+        font-size: 16px !important;
+    }
+
+    .mbg-modal-backdrop {
+        padding: 0.75rem;
+        align-items: flex-start;
+    }
+
+    .mbg-modal-dialog {
+        margin: 0.5rem auto;
+    }
+
+    .mbg-modal-dialog .card-body {
+        max-height: calc(100dvh - 10rem);
+        -webkit-overflow-scrolling: touch;
+    }
+}

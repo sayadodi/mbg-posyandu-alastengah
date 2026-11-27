@@ -1,0 +1,22 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('penerima', function (Blueprint $table) {
+            $table->string('lila', 32)->nullable()->after('hpht');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('penerima', function (Blueprint $table) {
+            $table->dropColumn('lila');
+        });
+    }
+};

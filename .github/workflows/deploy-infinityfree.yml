@@ -1,0 +1,110 @@
+name: Test & Deploy to InfinityFree
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-infinityfree
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Verifikasi Kode & PHPUnit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_sqlite, zip, mbstring, xml, gd, dom
+          coverage: none
+
+      - name: Install dependensi Composer
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Siapkan environment pengujian
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan view:cache
+          php artisan view:clear
+
+      - name: Jalankan PHPUnit
+        run: vendor/bin/phpunit --testdox
+
+  deploy:
+    name: Sinkronisasi Otomatis ke InfinityFree (FTPS)
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    steps:
+      - name: Cek ketersediaan Secrets FTP
+        id: check_secrets
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -n "$FTP_SERVER" ] && [ -n "$FTP_USERNAME" ] && [ -n "$FTP_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Secrets FTP_SERVER / FTP_USERNAME / FTP_PASSWORD belum diisi di GitHub Settings -> Secrets -> Actions. Langkah deploy dilewati."
+          fi
+
+      - name: Checkout kode
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Siapkan PHP 8.2 untuk build produksi
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: zip, mbstring, xml, gd, dom
+          coverage: none
+
+      - name: Install Composer khusus produksi (--no-dev)
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: |
+          composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress
+          mkdir -p storage/app/private/tmp storage/app/private/temp_imports storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+
+      - name: Upload perubahan ke /htdocs/ InfinityFree
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          server-dir: /htdocs/
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .env
+            .env.*
+            node_modules/**
+            design/**
+            tests/**
+            docs/POSYANDU KRAJAN.xlsx
+            docs/PRD-MBG-DataReader.md
+            storage/logs/**
+            storage/framework/cache/data/**
+            storage/framework/sessions/**
+            storage/framework/views/**
+            storage/app/private/tmp/**
+            storage/app/private/temp_imports/**
+            phpunit.xml
+            vite.config.js
+            package.json
+            README.md

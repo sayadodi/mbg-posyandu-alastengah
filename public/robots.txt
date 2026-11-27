@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /cakupan
+Allow: /panduan
+Disallow: /login
+Disallow: /logout
+Disallow: /dashboard
+Disallow: /penerima
+Disallow: /master-ibu
+Disallow: /dusun
+Disallow: /kolom
+Disallow: /export
+Disallow: /pengaturan
+Disallow: /verifikasi-nik
+Disallow: /api/

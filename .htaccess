@@ -1,0 +1,24 @@
+# Proteksi Root untuk Shared Hosting (seperti InfinityFree yang mengunci DocumentRoot di /htdocs)
+# Pada VPS / Laragon yang DocumentRoot-nya sudah mengarah ke /public, file ini tidak memengaruhi apa pun.
+
+<IfModule mod_negotiation.c>
+    Options -MultiViews -Indexes
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Blokir akses HTTP langsung ke file tersembunyi (.env, .git, .github, .htaccess, dll)
+    RewriteCond %{THE_REQUEST} \s/+\.(?!well-known/) [NC,OR]
+    RewriteCond %{REQUEST_URI} (^|/)\.(?!well-known/) [NC]
+    RewriteRule ^ - [F,L]
+
+    # 2. Blokir akses HTTP langsung ke folder & berkas internal Laravel
+    RewriteCond %{THE_REQUEST} \s/+(app|bootstrap|config|database|design|docs|lang|resources|routes|storage|tests|vendor)(/|\s|\?) [NC,OR]
+    RewriteCond %{THE_REQUEST} \s/+(artisan|composer\.json|composer\.lock|package\.json|phpunit\.xml|vite\.config\.js|README\.md)(\s|\?|$) [NC]
+    RewriteRule ^ - [F,L]
+
+    # 3. Arahkan seluruh permintaan publik secara internal ke /public (URL browser tetap bersih tanpa /public)
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
