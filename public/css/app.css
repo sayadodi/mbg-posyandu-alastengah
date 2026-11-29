@@ -163,6 +163,121 @@ body {
     visibility: hidden;
 }
 
+/* ---------- Sidebar Timeline (Ibu Hamil -> Ibu Menyusui -> Batita -> Balita) ---------- */
+.mbg-sidebar-timeline .menu-item {
+    position: relative;
+}
+
+.mbg-sidebar-timeline .menu-item::before {
+    content: "";
+    position: absolute;
+    left: 19px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: #cbd5e1;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.mbg-sidebar-timeline .menu-item:first-child::before {
+    top: 50%;
+}
+
+.mbg-sidebar-timeline .menu-item:last-child::before {
+    bottom: 50%;
+}
+
+[data-bs-theme="dark"] .mbg-sidebar-timeline .menu-item::before {
+    background-color: #323248;
+}
+
+#kt_app_sidebar .mbg-sidebar-timeline .menu-link {
+    position: relative;
+    padding-left: 2.45rem;
+}
+
+.mbg-timeline-step {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-bs-theme="dark"] .mbg-timeline-step {
+    background-color: #1e1e2d;
+    border-color: #3f4254;
+    color: #92929f;
+}
+
+#kt_app_sidebar .mbg-sidebar-timeline .menu-link:hover .mbg-timeline-step {
+    border-color: var(--bs-primary);
+    color: var(--bs-primary);
+}
+
+#kt_app_sidebar .mbg-sidebar-timeline .menu-link.active .mbg-timeline-step {
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), 0.18);
+}
+
+.mbg-timeline-count {
+    margin-left: auto;
+    padding: 0.14rem 0.45rem;
+    min-width: 1.55rem;
+    text-align: center;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+    background-color: rgba(100, 116, 139, 0.12);
+    color: #475569;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+[data-bs-theme="dark"] .mbg-timeline-count {
+    background-color: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+}
+
+#kt_app_sidebar .mbg-sidebar-timeline .menu-link:hover .mbg-timeline-count {
+    background-color: rgba(var(--bs-primary-rgb), 0.14);
+    color: var(--bs-primary);
+}
+
+#kt_app_sidebar .mbg-sidebar-timeline .menu-link.active .mbg-timeline-count {
+    background-color: rgba(var(--bs-primary-rgb), 0.16);
+    color: var(--bs-primary);
+}
+
+@media (min-width: 992px) {
+    [data-kt-app-sidebar-minimize="on"] #kt_app_sidebar:not(:hover) .mbg-sidebar-timeline .menu-item::before,
+    [data-kt-app-sidebar-minimize="on"] #kt_app_sidebar:not(:hover) .mbg-timeline-step,
+    [data-kt-app-sidebar-minimize="on"] #kt_app_sidebar:not(:hover) .mbg-timeline-count {
+        display: none;
+    }
+
+    [data-kt-app-sidebar-minimize="on"] #kt_app_sidebar:not(:hover) .mbg-sidebar-timeline .menu-link {
+        padding-left: 0.75rem;
+    }
+}
+
 /* ---------- Dashboard ---------- */
 .mbg-stat-card {
     transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;

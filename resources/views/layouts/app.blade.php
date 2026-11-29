@@ -1,5 +1,8 @@
 @if (request()->header('X-MBG-Partial') === '1')
-<template id="mbg-partial-response" data-title="@yield('title', 'Dashboard')" data-url="{{ request()->fullUrl() }}">
+<template id="mbg-partial-response"
+          data-title="@yield('title', 'Dashboard')"
+          data-url="{{ request()->fullUrl() }}"
+          data-sidebar-counts='@json(\App\Models\Penerima::categoryCountsFor(auth()->user()))'>
     @yield('content')
 </template>
 <div id="mbg-partial-scripts">

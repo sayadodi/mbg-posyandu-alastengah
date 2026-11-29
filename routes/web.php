@@ -44,15 +44,12 @@ Route::middleware('auth')->group(function () {
         ->group(function () {
             Route::get('/', [PenerimaController::class, 'index'])->name('penerima.index');
             Route::post('/', [PenerimaController::class, 'store'])->name('penerima.store');
+            Route::get('/template', [PenerimaController::class, 'template'])->name('penerima.template');
+            Route::post('/import', [PenerimaController::class, 'import'])->name('penerima.import');
             Route::patch('/{penerima}/pindah', [PenerimaController::class, 'moveCategory'])->name('penerima.moveCategory');
             Route::put('/{penerima}', [PenerimaController::class, 'update'])->name('penerima.update');
-
-            Route::middleware('super_admin')->group(function () {
-                Route::get('/template', [PenerimaController::class, 'template'])->name('penerima.template');
-                Route::post('/import', [PenerimaController::class, 'import'])->name('penerima.import');
-                Route::delete('/', [PenerimaController::class, 'bulkDestroy'])->name('penerima.bulkDestroy');
-                Route::delete('/{penerima}', [PenerimaController::class, 'destroy'])->name('penerima.destroy');
-            });
+            Route::delete('/', [PenerimaController::class, 'bulkDestroy'])->name('penerima.bulkDestroy');
+            Route::delete('/{penerima}', [PenerimaController::class, 'destroy'])->name('penerima.destroy');
         });
 
     Route::get('/master-ibu', [MasterIbuController::class, 'index'])->name('master-ibu.index');
@@ -60,14 +57,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/master-ibu', [MasterIbuController::class, 'store'])->name('master-ibu.store');
     Route::post('/master-ibu/sync', [MasterIbuController::class, 'sync'])->name('master-ibu.sync');
     Route::put('/master-ibu/{masterIbu}', [MasterIbuController::class, 'update'])->name('master-ibu.update');
+    Route::delete('/master-ibu/{masterIbu}', [MasterIbuController::class, 'destroy'])->name('master-ibu.destroy');
 
     Route::get('/export', [ExportController::class, 'index'])->name('export.index');
     Route::get('/export/excel', [ExportController::class, 'excel'])->name('export.excel');
     Route::get('/export/pdf', [ExportController::class, 'pdf'])->name('export.pdf');
 
     Route::middleware('super_admin')->group(function () {
-        Route::delete('/master-ibu/{masterIbu}', [MasterIbuController::class, 'destroy'])->name('master-ibu.destroy');
-
         Route::get('/dusun', [DusunController::class, 'index'])->name('dusun.index');
         Route::post('/dusun', [DusunController::class, 'store'])->name('dusun.store');
         Route::put('/dusun/{dusun}', [DusunController::class, 'update'])->name('dusun.update');

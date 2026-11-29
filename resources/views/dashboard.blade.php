@@ -6,6 +6,12 @@
     @php
         $user = auth()->user();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $petugasDusunNama = trim((string) ($user?->dusun?->nama ?? ''));
+        $petugasDusunLabel = $petugasDusunNama === ''
+            ? '-'
+            : (\Illuminate\Support\Str::startsWith(mb_strtolower($petugasDusunNama), ['dusun ', 'posyandu '])
+                ? $petugasDusunNama
+                : 'Dusun ' . $petugasDusunNama);
         $iconMap = [
             'bumil' => 'bi-person-circle',
             'busui' => 'bi-person-badge',
@@ -23,14 +29,14 @@
                     <strong class="text-gray-800">{{ $totalPenerima }}</strong> penerima
                     ({{ $totalLaki }} L / {{ $totalPerempuan }} P)
                 @else
-                    Ringkasan penerima MBG <strong class="text-gray-800">Dusun {{ $user?->dusun?->nama ?? '-' }}</strong> —
+                    Ringkasan penerima MBG <strong class="text-gray-800">{{ $petugasDusunLabel }}</strong> —
                     <strong class="text-gray-800">{{ $totalPenerima }}</strong> penerima
                     ({{ $totalLaki }} L / {{ $totalPerempuan }} P)
                 @endif
             </span>
         </div>
         <span class="badge badge-light-primary fs-7 fw-semibold px-3 py-2">
-            {{ $isSuperAdmin ? 'Super Admin • Semua Dusun' : 'Petugas • Dusun ' . ($user?->dusun?->nama ?? '-') }}
+            {{ $isSuperAdmin ? 'Super Admin • Semua Dusun' : 'Petugas • ' . $petugasDusunLabel }}
         </span>
     </div>
 
@@ -56,12 +62,51 @@
         @endforeach
     </div>
 
+    @if (! empty($actionAlerts))
+        <div class="card card-flush mb-7 border border-dashed border-warning">
+            <div class="card-header pt-5 pb-3">
+                <div class="card-title d-flex flex-column">
+                    <h3 class="fw-bold fs-4 mb-1 d-flex align-items-center gap-2">
+                        <i class="bi bi-bell-fill text-warning fs-4"></i>
+                        <span>Perlu Tindak Lanjut &amp; Pindah Kategori</span>
+                    </h3>
+                    <span class="text-muted fw-semibold fs-7">
+                        Data yang sudah melewati batas usia kategori atau aturan template Excel — klik untuk langsung melihat &amp; memindahkan
+                    </span>
+                </div>
+                <div class="card-toolbar">
+                    <span class="badge badge-light-warning fw-bold fs-7">
+                        {{ collect($actionAlerts)->sum('count') }} data perlu dicek
+                    </span>
+                </div>
+            </div>
+            <div class="card-body pt-0 pb-5">
+                <div class="row g-4">
+                    @foreach ($actionAlerts as $alert)
+                        <div class="col-12 col-md-6">
+                            <a href="{{ $alert['url'] }}" class="d-flex align-items-center justify-content-between gap-3 p-4 rounded border border-{{ $alert['severity'] }} bg-light-{{ $alert['severity'] }} text-decoration-none h-100">
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-gray-900 fs-6 mb-1">{{ $alert['title'] }}</div>
+                                    <div class="text-gray-700 fw-semibold fs-8">{{ $alert['desc'] }}</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    <span class="badge badge-{{ $alert['severity'] }} fs-6 fw-bold px-3 py-2">{{ $alert['count'] }}</span>
+                                    <i class="bi bi-arrow-right-circle fs-4 text-{{ $alert['severity'] }}"></i>
+                                </div>
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
     {{-- 2. Ringkasan semua dusun --}}
     <div class="card card-flush">
         <div class="card-header pt-5">
             <div class="card-title d-flex flex-column">
                 <h3 class="fw-bold fs-4 mb-1">
-                    {{ $isSuperAdmin ? 'Ringkasan Semua Dusun' : 'Ringkasan Dusun ' . ($user?->dusun?->nama ?? '') }}
+                    {{ $isSuperAdmin ? 'Ringkasan Semua Dusun' : 'Ringkasan ' . $petugasDusunLabel }}
                 </h3>
                 <span class="text-muted fw-semibold fs-7">Distribusi penerima MBG berdasarkan kategori di setiap dusun</span>
             </div>

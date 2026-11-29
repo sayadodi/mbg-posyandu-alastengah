@@ -185,8 +185,13 @@ class MasterIbuController extends Controller
         return $redirect;
     }
 
-    public function destroy(MasterIbu $masterIbu)
+    public function destroy(Request $request, MasterIbu $masterIbu)
     {
+        $user = $request->user();
+        if ($user->isPetugasDusun()) {
+            abort_unless((bool) $user->dusun_id && (int) $masterIbu->dusun_id === (int) $user->dusun_id, 403);
+        }
+
         $activeRecipient = Penerima::with('kategori')
             ->where('nik', $masterIbu->nik)
             ->first();
@@ -230,7 +235,7 @@ class MasterIbuController extends Controller
         Penerima::query()
             ->select(['id', 'dusun_id', 'kategori_id', 'nik', 'nama', 'tanggal_lahir', 'nama_ibu', 'nik_ibu', 'tanggal_lahir_ibu'])
             ->when($scopedDusunId !== null, fn ($q) => $q->where('dusun_id', $scopedDusunId))
-            ->chunkById(500, function ($chunk) use ($kategoriCodes, &$synced) {
+            ->chunkById(500, function ($chunk) use ($kategoriCodes, $scopedDusunId, &$synced) {
                 $batch = [];
                 foreach ($chunk as $penerima) {
                     $kode = $kategoriCodes[$penerima->kategori_id] ?? null;
@@ -253,7 +258,7 @@ class MasterIbuController extends Controller
                 }
 
                 if (! empty($batch)) {
-                    $synced += MasterIbu::bulkSync($batch);
+                    $synced += MasterIbu::bulkSync($batch, $scopedDusunId);
                 }
             });
 

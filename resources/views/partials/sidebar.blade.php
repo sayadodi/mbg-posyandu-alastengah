@@ -1,12 +1,13 @@
 @php
     $currentUser = auth()->user();
     $isSuperAdmin = $currentUser?->isSuperAdmin() ?? false;
+    $sidebarCounts = \App\Models\Penerima::categoryCountsFor($currentUser);
 
     $categories = [
-        ['label' => 'Balita', 'url' => url('/penerima/balita'), 'icon' => 'bi-people', 'active' => request()->is('penerima/balita')],
-        ['label' => 'Batita', 'url' => url('/penerima/batita'), 'icon' => 'bi-person', 'active' => request()->is('penerima/batita')],
-        ['label' => 'Ibu Hamil', 'url' => url('/penerima/bumil'), 'icon' => 'bi-person-circle', 'active' => request()->is('penerima/bumil')],
-        ['label' => 'Ibu Menyusui', 'url' => url('/penerima/busui'), 'icon' => 'bi-person-badge', 'active' => request()->is('penerima/busui')],
+        ['step' => 1, 'kode' => 'bumil', 'label' => 'Ibu Hamil', 'url' => url('/penerima/bumil'), 'icon' => 'bi-person-circle', 'count' => $sidebarCounts['bumil'] ?? 0, 'active' => request()->is('penerima/bumil')],
+        ['step' => 2, 'kode' => 'busui', 'label' => 'Ibu Menyusui', 'url' => url('/penerima/busui'), 'icon' => 'bi-person-badge', 'count' => $sidebarCounts['busui'] ?? 0, 'active' => request()->is('penerima/busui')],
+        ['step' => 3, 'kode' => 'batita', 'label' => 'Batita', 'url' => url('/penerima/batita'), 'icon' => 'bi-person', 'count' => $sidebarCounts['batita'] ?? 0, 'active' => request()->is('penerima/batita')],
+        ['step' => 4, 'kode' => 'balita', 'label' => 'Balita', 'url' => url('/penerima/balita'), 'icon' => 'bi-people', 'count' => $sidebarCounts['balita'] ?? 0, 'active' => request()->is('penerima/balita')],
     ];
 
     $settings = array_values(array_filter([
@@ -89,14 +90,18 @@
                         </div>
                     </div>
 
-                    @foreach ($categories as $item)
-                        <div class="menu-item">
-                            <a class="menu-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}">
-                                <span class="menu-icon"><i class="bi {{ $item['icon'] }} fs-3"></i></span>
-                                <span class="menu-title">{{ $item['label'] }}</span>
-                            </a>
-                        </div>
-                    @endforeach
+                    <div class="mbg-sidebar-timeline">
+                        @foreach ($categories as $item)
+                            <div class="menu-item">
+                                <a class="menu-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}">
+                                    <span class="mbg-timeline-step" aria-hidden="true">{{ $item['step'] }}</span>
+                                    <span class="menu-icon"><i class="bi {{ $item['icon'] }} fs-3"></i></span>
+                                    <span class="menu-title">{{ $item['label'] }}</span>
+                                    <span class="mbg-timeline-count" data-sidebar-count="{{ $item['kode'] }}">{{ number_format($item['count']) }}</span>
+                                </a>
+                            </div>
+                        @endforeach
+                    </div>
 
                     <div class="menu-item pt-5">
                         <div class="menu-content">

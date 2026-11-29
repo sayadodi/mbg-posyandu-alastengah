@@ -52,11 +52,14 @@
                                            value="{{ old('nik') }}"
                                            inputmode="numeric"
                                            autocomplete="off"
-                                           maxlength="16"
-                                           pattern="[0-9]{16}"
-                                           placeholder="Masukkan 16 digit NIK..."
+                                           maxlength="19"
+                                           placeholder="Contoh: 3513 1215 0623 0001"
                                            class="nik-input tabular"
                                            required>
+                                    <button type="button" id="portal-nik-paste" class="nik-paste-btn" title="Tempel NIK dari clipboard">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                                        <span>Tempel</span>
+                                    </button>
                                     <button type="button" id="portal-nik-clear" class="nik-clear" aria-label="Hapus NIK">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                                     </button>
@@ -150,10 +153,16 @@
 
                                     <div class="result-actions">
                                         @if ($st === 'AKTIF')
-                                            <button type="button" class="portal-btn-outline" onclick="window.print()">
-                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
-                                                Simpan / Cetak Bukti Status
-                                            </button>
+                                            <div class="result-actions-group">
+                                                <button type="button" class="portal-btn-primary" onclick="downloadPortalProofPng(this)">
+                                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                                    <span>Unduh Bukti (.png)</span>
+                                                </button>
+                                                <button type="button" class="portal-btn-outline" onclick="window.print()">
+                                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+                                                    Cetak
+                                                </button>
+                                            </div>
                                         @else
                                             <span></span>
                                         @endif
@@ -201,9 +210,14 @@
                 </a>
             </div>
 
-            <div class="category-grid">
-                @foreach ($kategoriStats as $kat)
-                    <div class="category-card">
+            <div class="category-grid category-timeline">
+                @foreach ($kategoriStats as $idx => $kat)
+                    @php
+                        $pct = $totalPenerima > 0 ? round(($kat->penerima_count / $totalPenerima) * 100, 1) : 0;
+                        $stepNum = str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT);
+                    @endphp
+                    <div class="category-card" data-cat="{{ $kat->kode }}">
+                        <span class="category-step-pill">Tahap {{ $stepNum }}</span>
                         <img src="{{ $catImages[$kat->kode] ?? $catImages['balita'] }}"
                              alt="Ilustrasi kategori {{ $kat->nama }}"
                              width="96"
@@ -211,7 +225,7 @@
                              loading="lazy"
                              class="category-img">
                         <h3 class="category-name">{{ $kat->nama }}</h3>
-                        <div class="category-count tabular">{{ number_format($kat->penerima_count) }}</div>
+                        <div class="category-count tabular" data-count-target="{{ $kat->penerima_count }}">{{ number_format($kat->penerima_count) }}</div>
                         <div class="category-meta">
                             @switch($kat->kode)
                                 @case('bumil') Masa kehamilan @break
@@ -219,6 +233,12 @@
                                 @case('batita') Bawah tiga tahun @break
                                 @default Usia 6–59 bulan
                             @endswitch
+                        </div>
+                        <div class="category-share-wrap">
+                            <div class="category-share-bar">
+                                <span class="category-share-fill cat-bg-{{ $kat->kode }}" style="width: {{ $pct }}%;"></span>
+                            </div>
+                            <span class="category-share-label tabular">{{ $pct }}% dari {{ number_format($totalPenerima) }} total</span>
                         </div>
                     </div>
                 @endforeach
@@ -233,6 +253,7 @@
         var apiUrl = @json(route('portal.api.check'));
         var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         var emblemUrl = @json(asset('assets/brand/logo-emblem.png'));
+        window.__mbgLastResult = @json($result);
         var statusImgs = {
             AKTIF: @json(asset('assets/status/status-aktif.webp')),
             VERIFIKASI: @json(asset('assets/status/status-verifikasi.webp')),
@@ -247,6 +268,7 @@
 
         var input = document.getElementById('portal-nik');
         var counter = document.getElementById('portal-nik-counter');
+        var pasteBtn = document.getElementById('portal-nik-paste');
         var clearBtn = document.getElementById('portal-nik-clear');
         var form = document.getElementById('portal-check-form');
         var submitBtn = document.getElementById('portal-submit-btn');
@@ -279,10 +301,29 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function formatNikChunks(digits) {
+            return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+        }
+
+        function rawNikDigits() {
+            return input ? (input.value || '').replace(/\D/g, '').slice(0, 16) : '';
+        }
+
         function syncNik() {
             if (!input) return;
-            var digits = (input.value || '').replace(/\D/g, '').slice(0, 16);
-            if (input.value !== digits) input.value = digits;
+            var prevVal = input.value || '';
+            var caretPos = input.selectionStart != null ? input.selectionStart : prevVal.length;
+            var digitsBeforeCaret = prevVal.slice(0, caretPos).replace(/\D/g, '').length;
+
+            var digits = prevVal.replace(/\D/g, '').slice(0, 16);
+            var formatted = formatNikChunks(digits);
+            if (prevVal !== formatted) {
+                input.value = formatted;
+                var newCaret = digitsBeforeCaret + Math.floor(Math.max(0, digitsBeforeCaret - 1) / 4);
+                try {
+                    input.setSelectionRange(newCaret, newCaret);
+                } catch (e) {}
+            }
             var len = digits.length;
 
             if (counter) {
@@ -293,12 +334,231 @@
             }
 
             if (clearBtn) clearBtn.classList.toggle('is-visible', len > 0);
+            if (pasteBtn) pasteBtn.classList.toggle('is-hidden', len > 0);
             if (len === 16) clearError();
 
             for (var i = 0; i < 4; i++) {
                 if (!segs[i]) continue;
                 var fill = Math.max(0, Math.min(4, len - i * 4)) * 25;
                 segs[i].style.width = fill + '%';
+            }
+        }
+
+        function drawRoundRect(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+            var words = String(text || '').split(/\s+/);
+            var line = '';
+            var lines = [];
+            for (var n = 0; n < words.length; n++) {
+                var testLine = line ? (line + ' ' + words[n]) : words[n];
+                if (ctx.measureText(testLine).width > maxWidth && line) {
+                    lines.push(line);
+                    line = words[n];
+                    if (maxLines && lines.length >= maxLines - 1) break;
+                } else {
+                    line = testLine;
+                }
+            }
+            if (line) lines.push(line);
+            for (var j = 0; j < lines.length; j++) {
+                ctx.fillText(lines[j], x, y + j * lineHeight);
+            }
+            return y + lines.length * lineHeight;
+        }
+
+        window.downloadPortalProofPng = function (btnEl) {
+            var data = window.__mbgLastResult;
+            if (!data || data.status !== 'AKTIF') return;
+
+            var labelSpan = btnEl ? btnEl.querySelector('span') : null;
+            var origText = labelSpan ? labelSpan.textContent : '';
+            if (btnEl) btnEl.disabled = true;
+            if (labelSpan) labelSpan.textContent = 'Menyiapkan...';
+
+            var renderAndSave = function (logoImg) {
+                try {
+                    var W = 1080, H = 720;
+                    var canvas = document.createElement('canvas');
+                    canvas.width = W;
+                    canvas.height = H;
+                    var ctx = canvas.getContext('2d');
+
+                    // Latar kertas krem hangat
+                    ctx.fillStyle = '#F2EFE7';
+                    ctx.fillRect(0, 0, W, H);
+
+                    // Kartu utama putih
+                    drawRoundRect(ctx, 48, 44, W - 96, H - 88, 26);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#D9D4C7';
+                    ctx.stroke();
+
+                    // Header hijau botanical
+                    ctx.save();
+                    drawRoundRect(ctx, 48, 44, W - 96, 172, 26);
+                    ctx.clip();
+                    ctx.fillStyle = '#1B4332';
+                    ctx.fillRect(48, 44, W - 96, 172);
+                    ctx.restore();
+                    ctx.fillStyle = '#1B4332';
+                    ctx.fillRect(48, 180, W - 96, 36);
+
+                    var headX = 92;
+                    if (logoImg) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.arc(128, 130, 44, 0, Math.PI * 2);
+                        ctx.closePath();
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fill();
+                        ctx.clip();
+                        ctx.drawImage(logoImg, 84, 86, 88, 88);
+                        ctx.restore();
+                        headX = 194;
+                    }
+
+                    ctx.fillStyle = '#E3B374';
+                    ctx.font = '700 18px "Plus Jakarta Sans", system-ui, sans-serif';
+                    ctx.fillText('BUKTI VERIFIKASI STATUS MBG', headX, 114);
+
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.font = '700 34px "Playfair Display", Georgia, serif';
+                    ctx.fillText('Posyandu Desa Alastengah', headX, 158);
+
+                    // Pill status kanan
+                    drawRoundRect(ctx, W - 310, 102, 222, 52, 26);
+                    ctx.fillStyle = '#E8F3EC';
+                    ctx.fill();
+                    ctx.fillStyle = '#1B4332';
+                    ctx.font = '700 18px "Plus Jakarta Sans", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('TERDAFTAR AKTIF', W - 199, 134);
+                    ctx.textAlign = 'left';
+
+                    // Grid data 2x2 (hanya data tersamarkan)
+                    var fields = [
+                        { label: 'NAMA TERSAMARKAN', value: data.masked_name || '-', x: 92, y: 274 },
+                        { label: 'NIK TERSAMARKAN', value: data.masked_nik || '-', x: 560, y: 274 },
+                        { label: 'KATEGORI SASARAN', value: data.kategori || '-', x: 92, y: 394 },
+                        { label: 'WILAYAH POSYANDU / DUSUN', value: data.wilayah_posyandu || '-', x: 560, y: 394 }
+                    ];
+
+                    fields.forEach(function (f) {
+                        ctx.fillStyle = '#646B66';
+                        ctx.font = '700 16px "Plus Jakarta Sans", system-ui, sans-serif';
+                        ctx.fillText(f.label, f.x, f.y);
+
+                        ctx.fillStyle = '#1D211F';
+                        ctx.font = '700 26px "Plus Jakarta Sans", system-ui, sans-serif';
+                        wrapCanvasText(ctx, f.value, f.x, f.y + 36, 420, 32, 2);
+                    });
+
+                    // Garis pemisah
+                    ctx.strokeStyle = '#E4DFD3';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(92, 505);
+                    ctx.lineTo(W - 92, 505);
+                    ctx.stroke();
+
+                    // Keterangan & tanggal cek
+                    var checkedDate = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+                    ctx.fillStyle = '#4B524D';
+                    ctx.font = '500 19px "Plus Jakarta Sans", system-ui, sans-serif';
+                    wrapCanvasText(
+                        ctx,
+                        (data.keterangan || '') + (data.updated_at ? ' (Pembaruan data: ' + data.updated_at + ')' : ''),
+                        92, 542, W - 184, 28, 2
+                    );
+
+                    // Footer privasi
+                    ctx.fillStyle = '#646B66';
+                    ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
+                    ctx.fillText('Dicek mandiri pada: ' + checkedDate + '  •  Data pribadi disamarkan demi privasi warga', 92, 636);
+
+                    var link = document.createElement('a');
+                    link.download = 'Bukti Status MBG Posyandu Desa Alastengah.png';
+                    link.href = canvas.toDataURL('image/png');
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+
+                    if (labelSpan) {
+                        labelSpan.textContent = '✓ Tersimpan';
+                        setTimeout(function () {
+                            labelSpan.textContent = origText || 'Unduh Bukti (.png)';
+                            if (btnEl) btnEl.disabled = false;
+                        }, 1800);
+                        return;
+                    }
+                } catch (err) {
+                    window.print();
+                }
+                if (labelSpan) labelSpan.textContent = origText || 'Unduh Bukti (.png)';
+                if (btnEl) btnEl.disabled = false;
+            };
+
+            var img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function () { renderAndSave(img); };
+            img.onerror = function () { renderAndSave(null); };
+            img.src = emblemUrl;
+        };
+
+        function animateCountUps() {
+            var els = document.querySelectorAll('[data-count-target]');
+            if (!els.length) return;
+            var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (reduceMotion) return;
+
+            var runEl = function (el) {
+                if (el.dataset.counted === '1') return;
+                el.dataset.counted = '1';
+                var target = parseInt(el.getAttribute('data-count-target') || '0', 10);
+                if (!target || target <= 0) return;
+                var startTime = null;
+                var duration = 560;
+                var step = function (ts) {
+                    if (!startTime) startTime = ts;
+                    var progress = Math.min(1, (ts - startTime) / duration);
+                    var eased = 1 - Math.pow(1 - progress, 3);
+                    el.textContent = Math.round(target * eased).toLocaleString('en-US');
+                    if (progress < 1) {
+                        window.requestAnimationFrame(step);
+                    } else {
+                        el.textContent = target.toLocaleString('en-US');
+                    }
+                };
+                window.requestAnimationFrame(step);
+            };
+
+            if ('IntersectionObserver' in window) {
+                var obs = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            runEl(entry.target);
+                            obs.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.25 });
+                els.forEach(function (el) { obs.observe(el); });
+            } else {
+                els.forEach(runEl);
             }
         }
 
@@ -315,6 +575,7 @@
 
         function renderResult(data) {
             if (!mount) return;
+            window.__mbgLastResult = data;
             var st = data.status || 'BELUM_TERDAFTAR';
             var stateClass = st === 'AKTIF' ? 'state-aktif' : (st === 'VERIFIKASI' ? 'state-verifikasi' : 'state-belum');
             var pillText = st === 'AKTIF' ? 'Terdaftar Aktif' : (st === 'VERIFIKASI' ? 'Proses Verifikasi' : 'Belum Terdaftar');
@@ -360,10 +621,16 @@
             }
 
             var printBtn = st === 'AKTIF'
-                ? '<button type="button" class="portal-btn-outline" onclick="window.print()">' +
-                    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>' +
-                    'Simpan / Cetak Bukti Status' +
-                  '</button>'
+                ? '<div class="result-actions-group">' +
+                    '<button type="button" class="portal-btn-primary" onclick="downloadPortalProofPng(this)">' +
+                        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>' +
+                        '<span>Unduh Bukti (.png)</span>' +
+                    '</button>' +
+                    '<button type="button" class="portal-btn-outline" onclick="window.print()">' +
+                        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>' +
+                        'Cetak' +
+                    '</button>' +
+                  '</div>'
                 : '<span></span>';
 
             mount.innerHTML =
@@ -399,6 +666,29 @@
             syncNik();
         }
 
+        if (pasteBtn && input) {
+            if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+                pasteBtn.classList.add('is-hidden');
+            } else {
+                pasteBtn.addEventListener('click', function () {
+                    navigator.clipboard.readText().then(function (text) {
+                        var digits = String(text || '').replace(/\D/g, '').slice(0, 16);
+                        if (!digits) {
+                            showError('Clipboard belum berisi angka NIK. Silakan ketik atau salin 16 digit NIK terlebih dahulu.');
+                            return;
+                        }
+                        clearError();
+                        input.value = formatNikChunks(digits);
+                        syncNik();
+                        input.focus();
+                    }).catch(function () {
+                        input.focus();
+                        showError('Browser memerlukan izin clipboard. Silakan tempel manual (Ctrl+V / tekan tahan) di kolom NIK.');
+                    });
+                });
+            }
+        }
+
         if (clearBtn && input) {
             clearBtn.addEventListener('click', function () {
                 input.value = '';
@@ -409,6 +699,7 @@
         }
 
         window.resetPortalNik = function () {
+            window.__mbgLastResult = null;
             if (input) {
                 input.value = '';
                 syncNik();
@@ -423,7 +714,7 @@
             form.addEventListener('submit', function (event) {
                 event.preventDefault();
                 syncNik();
-                var nik = input ? input.value : '';
+                var nik = rawNikDigits();
 
                 if (nik.length !== 16) {
                     showError('Mohon masukkan tepat 16 digit angka NIK sesuai KK, KTP, atau KIA.');
@@ -483,6 +774,8 @@
                 });
             });
         }
+
+        animateCountUps();
     })();
 </script>
 @endpush

@@ -6,12 +6,15 @@
     @php
         $user = auth()->user();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $petugasDusunNama = trim((string) ($user?->dusun?->nama ?? ''));
+        $petugasDusunLabel = \Illuminate\Support\Str::startsWith(mb_strtolower($petugasDusunNama), ['dusun ', 'posyandu '])
+            ? $petugasDusunNama
+            : 'Dusun ' . $petugasDusunNama;
         $femaleOnly = in_array($kategori->kode, ['bumil', 'busui'], true);
         $isBumil = $kategori->kode === 'bumil';
         $hasChildCompanion = $kategori->kode === 'busui';
         $hasMotherCompanion = in_array($kategori->kode, ['batita', 'balita'], true);
-        $dobMaxAttr = now()->subMonths(6)->format('Y-m-d');
-        $dobMinAttr = $hasMotherCompanion ? now()->subMonths(59)->format('Y-m-d') : null;
+        $todayDateAttr = now()->format('Y-m-d');
         $companionColCount = (($hasChildCompanion || $hasMotherCompanion) ? 1 : 0) + ($isBumil ? 2 : 1);
         $moveTarget = [
             'bumil' => ['kode' => 'busui', 'label' => 'Ibu Menyusui'],
@@ -26,17 +29,15 @@
             <span class="text-muted fw-semibold fs-7">
                 {{ $kategori->keterangan ?? 'Pengelolaan data penerima MBG kategori ' . $kategori->nama }}
                 @unless ($isSuperAdmin)
-                    &bull; <strong class="text-gray-800">Dusun {{ $user?->dusun?->nama }}</strong>
+                    &bull; <strong class="text-gray-800">{{ $petugasDusunLabel }}</strong>
                 @endunless
             </span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            @if ($isSuperAdmin)
-                <button type="button" class="btn btn-light" onclick="openModal('modal-import')">
-                    <i class="bi bi-file-earmark-arrow-up fs-3 me-1"></i>
-                    Import Excel
-                </button>
-            @endif
+            <button type="button" class="btn btn-light" onclick="openModal('modal-import')">
+                <i class="bi bi-file-earmark-arrow-up fs-3 me-1"></i>
+                Import Excel
+            </button>
 
             <button type="button" class="btn btn-primary" onclick="openModal('modal-tambah')">
                 <i class="bi bi-plus-lg fs-3 me-1"></i>
@@ -77,8 +78,8 @@
 
                 <select name="status_validasi" class="form-select w-auto">
                     <option value="">Semua Status</option>
-                    <option value="merah" @selected(request('status_validasi') === 'merah')>Merah (Error Template)</option>
-                    <option value="kuning" @selected(request('status_validasi') === 'kuning')>Kuning (Data Ibu/Anak Kosong)</option>
+                    <option value="merah" @selected(request('status_validasi') === 'merah')>Merah (Error Aturan Template)</option>
+                    <option value="kuning" @selected(request('status_validasi') === 'kuning')>Kuning (Data Kosong / Perlu Pindah)</option>
                     <option value="bermasalah" @selected(request('status_validasi') === 'bermasalah')>Semua Bermasalah (Merah &amp; Kuning)</option>
                     <option value="valid" @selected(request('status_validasi') === 'valid')>Hijau (Lengkap &amp; Sesuai)</option>
                 </select>
@@ -105,7 +106,7 @@
                 </span>
             </form>
 
-            @if ($isSuperAdmin && $penerimaList->total() > 0)
+            @if ($penerimaList->total() > 0)
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100 pt-3 mt-3 border-top">
                     <div class="d-flex align-items-center gap-3">
                         <label class="form-check form-check-sm form-check-custom d-flex d-md-none align-items-center gap-2 mb-0 cursor-pointer">
@@ -174,13 +175,11 @@
                 <table class="table align-middle table-row-dashed fs-6 gy-4 mb-0">
                     <thead>
                         <tr class="text-start text-muted fw-bold fs-7 text-uppercase gs-0">
-                            @if ($isSuperAdmin)
-                                <th class="w-35px">
-                                    <div class="form-check form-check-sm form-check-custom">
-                                        <input type="checkbox" id="check-all-desktop" class="form-check-input" onchange="toggleAllRows(this.checked)" title="Pilih semua di halaman ini">
-                                    </div>
-                                </th>
-                            @endif
+                            <th class="w-35px">
+                                <div class="form-check form-check-sm form-check-custom">
+                                    <input type="checkbox" id="check-all-desktop" class="form-check-input" onchange="toggleAllRows(this.checked)" title="Pilih semua di halaman ini">
+                                </div>
+                            </th>
                             <th class="w-50px">No</th>
                             <th class="min-w-125px">NIK / NISN</th>
                             <th class="min-w-150px">Nama Penerima</th>
@@ -214,16 +213,14 @@
                                 $hphtWeeks = $row['hphtWeeks'];
                             @endphp
                             <tr>
-                                @if ($isSuperAdmin)
-                                    <td>
-                                        <div class="form-check form-check-sm form-check-custom">
-                                            <input type="checkbox"
-                                                   class="form-check-input mbg-row-check"
-                                                   value="{{ $item->id }}"
-                                                   onchange="toggleSingleRow(this.value, this.checked)">
-                                        </div>
-                                    </td>
-                                @endif
+                                <td>
+                                    <div class="form-check form-check-sm form-check-custom">
+                                        <input type="checkbox"
+                                               class="form-check-input mbg-row-check"
+                                               value="{{ $item->id }}"
+                                               onchange="toggleSingleRow(this.value, this.checked)">
+                                    </div>
+                                </td>
                                 <td class="text-muted">{{ $penerimaList->firstItem() + $idx }}</td>
                                 <td class="font-monospace fs-7">
                                     <div class="{{ $nikMismatch ? 'text-danger fw-bold' : '' }}">{{ $item->nik }}</div>
@@ -321,20 +318,18 @@
                                                 onclick='openEditModal(@json($rowPayload))'>
                                             <i class="bi bi-pencil fs-5"></i>
                                         </button>
-                                        @if ($isSuperAdmin)
-                                            <button type="button"
-                                                    class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
-                                                    title="Hapus"
-                                                    onclick='openDeleteModal(@json(route("penerima.destroy", ["kategori" => $kategori->kode, "penerima" => $item->id])), @json($item->nama))'>
-                                                <i class="bi bi-trash fs-5"></i>
-                                            </button>
-                                        @endif
+                                        <button type="button"
+                                                class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
+                                                title="Hapus"
+                                                onclick='openDeleteModal(@json(route("penerima.destroy", ["kategori" => $kategori->kode, "penerima" => $item->id])), @json($item->nama))'>
+                                            <i class="bi bi-trash fs-5"></i>
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ ($isSuperAdmin ? 8 : 7) + $companionColCount + $kolomList->count() }}" class="text-center py-12">
+                                <td colspan="{{ 8 + $companionColCount + $kolomList->count() }}" class="text-center py-12">
                                     <div class="d-flex flex-column align-items-center gap-3">
                                         <i class="bi {{ request()->hasAny(['q', 'dusun_id', 'jenis_kelamin', 'status_validasi']) ? 'bi-search' : 'bi-inbox' }} fs-2x text-muted"></i>
                                         <div class="text-muted fw-semibold">
@@ -360,8 +355,8 @@
             {{-- Tampilan Kartu (Mobile < 768px) --}}
             <div class="d-md-none d-flex flex-wrap align-items-center gap-3 mb-2 fs-8 fw-semibold text-muted">
                 <span><span class="bullet bullet-dot bg-success me-1"></span>Lengkap</span>
-                <span><span class="bullet bullet-dot bg-warning me-1"></span>Data Ibu/Anak kosong</span>
-                <span><span class="bullet bullet-dot bg-danger me-1"></span>Error Template</span>
+                <span><span class="bullet bullet-dot bg-warning me-1"></span>Perlu lengkapi / pindah</span>
+                <span><span class="bullet bullet-dot bg-danger me-1"></span>Error Aturan Template</span>
             </div>
             <div class="d-md-none d-flex flex-column gap-3 mbg-mobile-card-list">
                 @forelse ($preparedRows as $idx => $row)
@@ -378,14 +373,12 @@
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                             <div class="min-w-0">
                                 <div class="d-flex align-items-center gap-2 mb-1">
-                                    @if ($isSuperAdmin)
-                                        <div class="form-check form-check-sm form-check-custom mb-0">
-                                            <input type="checkbox"
-                                                   class="form-check-input mbg-row-check"
-                                                   value="{{ $item->id }}"
-                                                   onchange="toggleSingleRow(this.value, this.checked)">
-                                        </div>
-                                    @endif
+                                    <div class="form-check form-check-sm form-check-custom mb-0">
+                                        <input type="checkbox"
+                                               class="form-check-input mbg-row-check"
+                                               value="{{ $item->id }}"
+                                               onchange="toggleSingleRow(this.value, this.checked)">
+                                    </div>
                                     <span class="text-muted fs-8 fw-bold">#{{ $penerimaList->firstItem() + $idx }}</span>
                                     <span class="badge {{ $item->jenis_kelamin === 'L' ? 'badge-light-info' : 'badge-light-primary' }} fw-semibold fs-8">
                                         {{ $item->jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan' }}
@@ -416,14 +409,12 @@
                                         onclick='openEditModal(@json($rowPayload))'>
                                     <i class="bi bi-pencil fs-5"></i>
                                 </button>
-                                @if ($isSuperAdmin)
-                                    <button type="button"
-                                            class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
-                                            title="Hapus"
-                                            onclick='openDeleteModal(@json(route("penerima.destroy", ["kategori" => $kategori->kode, "penerima" => $item->id])), @json($item->nama))'>
-                                        <i class="bi bi-trash fs-5"></i>
-                                    </button>
-                                @endif
+                                <button type="button"
+                                        class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
+                                        title="Hapus"
+                                        onclick='openDeleteModal(@json(route("penerima.destroy", ["kategori" => $kategori->kode, "penerima" => $item->id])), @json($item->nama))'>
+                                    <i class="bi bi-trash fs-5"></i>
+                                </button>
                             </div>
                         </div>
 
@@ -557,10 +548,14 @@
                     </div>
                     <div class="p-3 rounded bg-light-primary fs-8 text-gray-800 fw-semibold">
                         <i class="bi bi-info-circle-fill text-primary me-1"></i>
-                        @if ($femaleOnly)
-                            Kategori <strong>{{ $kategori->nama }}</strong> khusus gender <strong>Perempuan (P)</strong>. Isi Tanggal Lahir &amp; Jenis Kelamin terlebih dahulu sebelum NIK.
+                        @if ($hasChildCompanion)
+                            Kategori <strong>Ibu Menyusui</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>, sedangkan data <strong>Anak Pendamping</strong> (aturan template Excel: maks. 2 tahun) diisi di bagian bawah. Jika usia anak melewati batas, data tetap bisa disimpan lalu diberi peringatan pindah ke Batita.
+                        @elseif ($isBumil)
+                            Kategori <strong>Ibu Hamil</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>. Jika HPHT melebihi 11 bulan, data tetap bisa disimpan lalu diberi peringatan pindah ke Ibu Menyusui.
+                        @elseif ($kategori->kode === 'batita')
+                            Kategori <strong>Batita</strong> (di bawah 3 tahun; saat export Excel tetap mengikuti aturan <strong>POS - Balita 6–59 bulan</strong>). Jika usia anak sudah &ge; 3 tahun atau telat entry, data tetap bisa disimpan lalu diberi peringatan pindah kategori.
                         @else
-                            Kategori <strong>{{ $kategori->nama }}</strong> khusus usia <strong>6–59 bulan</strong>. Isi Tanggal Lahir &amp; Jenis Kelamin terlebih dahulu sebelum NIK.
+                            Kategori <strong>Balita</strong> (aturan template Excel <strong>POS - Balita: 6–59 bulan</strong>). Data telat entry tetap bisa disimpan dan akan ditandai peringatan jika di luar rentang usia.
                         @endif
                     </div>
                     @if ($femaleOnly && $masterIbuList->isNotEmpty())
@@ -584,13 +579,13 @@
                         </div>
                     @endif
                     <div>
-                        <label class="form-label fw-semibold required">Nama Penerima</label>
-                        <input type="text" name="nama" id="tambah-nama" class="form-control" required placeholder="Nama lengkap penerima">
+                        <label class="form-label fw-semibold required">{{ $femaleOnly ? 'Nama Ibu' : 'Nama Anak' }}</label>
+                        <input type="text" name="nama" id="tambah-nama" class="form-control" required placeholder="{{ $femaleOnly ? 'Nama lengkap ibu' : 'Nama lengkap anak' }}">
                     </div>
                     <div class="row g-4">
                         <div class="col-12 col-sm-6">
-                            <label class="form-label fw-semibold required">Tanggal Lahir</label>
-                            <input type="date" name="tanggal_lahir" id="tambah-tanggal-lahir" @if ($dobMinAttr) min="{{ $dobMinAttr }}" @endif max="{{ $dobMaxAttr }}" onchange="validatePenerimaHints('tambah')" class="form-control" required>
+                            <label class="form-label fw-semibold required">{{ $femaleOnly ? 'Tanggal Lahir Ibu' : 'Tanggal Lahir Anak' }}</label>
+                            <input type="date" name="tanggal_lahir" id="tambah-tanggal-lahir" max="{{ $todayDateAttr }}" onchange="validatePenerimaHints('tambah')" class="form-control" required>
                             <div id="tambah-age-hint" class="fs-8 mt-1"></div>
                         </div>
                         <div class="col-12 col-sm-6">
@@ -605,7 +600,7 @@
                     </div>
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label fw-semibold required mb-0">NIK / NISN (16 Digit)</label>
+                            <label class="form-label fw-semibold required mb-0">{{ $femaleOnly ? 'NIK Ibu (16 Digit)' : 'NIK Anak / NISN (16 Digit)' }}</label>
                             <span id="tambah-nik-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                         </div>
                         <input type="text" name="nik" id="tambah-nik" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-counter'); validatePenerimaHints('tambah')" class="form-control" required placeholder="Contoh: 3513121208210001">
@@ -616,7 +611,8 @@
                         @if ($isBumil)
                             <div class="col-12 col-sm-6">
                                 <label class="form-label fw-semibold">HPHT</label>
-                                <input type="date" name="hpht" max="{{ now()->format('Y-m-d') }}" class="form-control">
+                                <input type="date" name="hpht" id="tambah-hpht" max="{{ $todayDateAttr }}" onchange="validateHphtHint('tambah')" class="form-control">
+                                <div id="tambah-hpht-hint" class="fs-8 mt-1"></div>
                             </div>
                         @endif
                         <div class="col-12 {{ $isBumil ? 'col-sm-6' : '' }}">
@@ -638,11 +634,13 @@
                                     <label class="form-label fw-semibold required mb-0">NIK Anak (16 Digit)</label>
                                     <span id="tambah-nik-anak-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                                 </div>
-                                <input type="text" name="nik_anak" id="tambah-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-anak-counter')" class="form-control" required placeholder="16 digit NIK anak">
+                                <input type="text" name="nik_anak" id="tambah-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-anak-counter'); validateBusuiChildHints('tambah')" class="form-control" required placeholder="16 digit NIK anak">
+                                <div id="tambah-nik-anak-hint" class="fs-8 mt-1"></div>
                             </div>
                             <div class="col-12 col-sm-6">
                                 <label class="form-label fw-semibold required">Tanggal Lahir Anak</label>
-                                <input type="date" name="tanggal_lahir_anak" id="tambah-tanggal-lahir-anak" max="{{ now()->format('Y-m-d') }}" class="form-control" required>
+                                <input type="date" name="tanggal_lahir_anak" id="tambah-tanggal-lahir-anak" max="{{ $todayDateAttr }}" onchange="validateBusuiChildHints('tambah')" class="form-control" required>
+                                <div id="tambah-child-age-hint" class="fs-8 mt-1"></div>
                             </div>
                         </div>
                         <div>
@@ -674,7 +672,8 @@
                         </div>
                         <div>
                             <label class="form-label fw-semibold">Tanggal Lahir Ibu <span class="text-muted fw-normal fs-8">(Internal Master Ibu)</span></label>
-                            <input type="date" name="tanggal_lahir_ibu" id="tambah-tanggal-lahir-ibu" max="{{ now()->format('Y-m-d') }}" onchange="validateMotherNikHint('tambah')" class="form-control">
+                            <input type="date" name="tanggal_lahir_ibu" id="tambah-tanggal-lahir-ibu" max="{{ $todayDateAttr }}" onchange="validateMotherNikHint('tambah')" class="form-control">
+                            <div id="tambah-ibu-age-hint" class="fs-8 mt-1"></div>
                             <div class="form-text fs-8">Disimpan utuh di Master Ibu &amp; untuk cek NIK Ibu; tidak ikut diekspor ke template-04.</div>
                         </div>
                         <div>
@@ -750,20 +749,24 @@
                     </div>
                         <div class="p-3 rounded bg-light-primary fs-8 text-gray-800 fw-semibold">
                             <i class="bi bi-info-circle-fill text-primary me-1"></i>
-                            @if ($femaleOnly)
-                                Kategori <strong>{{ $kategori->nama }}</strong> khusus gender <strong>Perempuan (P)</strong>. Isi Tanggal Lahir &amp; Jenis Kelamin terlebih dahulu sebelum NIK.
+                            @if ($hasChildCompanion)
+                                Kategori <strong>Ibu Menyusui</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>, sedangkan data <strong>Anak Pendamping</strong> (aturan template Excel: maks. 2 tahun) diisi di bagian bawah.
+                            @elseif ($isBumil)
+                                Kategori <strong>Ibu Hamil</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>.
+                            @elseif ($kategori->kode === 'batita')
+                                Kategori <strong>Batita</strong> (di bawah 3 tahun; saat export Excel masuk <strong>POS - Balita 6–59 bulan</strong>). Data tetap bisa diperbarui meski melewati batas usia dan akan diberi peringatan pindah kategori.
                             @else
-                                Kategori <strong>{{ $kategori->nama }}</strong> khusus usia <strong>6–59 bulan</strong>. Isi Tanggal Lahir &amp; Jenis Kelamin terlebih dahulu sebelum NIK.
+                                Kategori <strong>Balita</strong> (aturan template Excel <strong>POS - Balita: 6–59 bulan</strong>). Data tetap bisa diperbarui dan akan ditandai peringatan jika di luar rentang usia.
                             @endif
                         </div>
                         <div>
-                            <label class="form-label fw-semibold required">Nama Penerima</label>
+                            <label class="form-label fw-semibold required">{{ $femaleOnly ? 'Nama Ibu' : 'Nama Anak' }}</label>
                             <input type="text" name="nama" id="edit-nama" class="form-control" required>
                         </div>
                         <div class="row g-4">
                             <div class="col-12 col-sm-6">
-                                <label class="form-label fw-semibold required">Tanggal Lahir</label>
-                                <input type="date" name="tanggal_lahir" id="edit-tanggal-lahir" @if ($dobMinAttr) min="{{ $dobMinAttr }}" @endif max="{{ $dobMaxAttr }}" onchange="validatePenerimaHints('edit')" class="form-control" required>
+                                <label class="form-label fw-semibold required">{{ $femaleOnly ? 'Tanggal Lahir Ibu' : 'Tanggal Lahir Anak' }}</label>
+                                <input type="date" name="tanggal_lahir" id="edit-tanggal-lahir" max="{{ $todayDateAttr }}" onchange="validatePenerimaHints('edit')" class="form-control" required>
                                 <div id="edit-age-hint" class="fs-8 mt-1"></div>
                             </div>
                             <div class="col-12 col-sm-6">
@@ -778,7 +781,7 @@
                         </div>
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label fw-semibold required mb-0">NIK / NISN (16 Digit)</label>
+                                <label class="form-label fw-semibold required mb-0">{{ $femaleOnly ? 'NIK Ibu (16 Digit)' : 'NIK Anak / NISN (16 Digit)' }}</label>
                                 <span id="edit-nik-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                             </div>
                             <input type="text" name="nik" id="edit-nik" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'edit-nik-counter'); validatePenerimaHints('edit')" class="form-control" required>
@@ -789,7 +792,8 @@
                             @if ($isBumil)
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label fw-semibold">HPHT</label>
-                                    <input type="date" name="hpht" id="edit-hpht" max="{{ now()->format('Y-m-d') }}" class="form-control">
+                                    <input type="date" name="hpht" id="edit-hpht" max="{{ $todayDateAttr }}" onchange="validateHphtHint('edit')" class="form-control">
+                                    <div id="edit-hpht-hint" class="fs-8 mt-1"></div>
                                 </div>
                             @endif
                             <div class="col-12 {{ $isBumil ? 'col-sm-6' : '' }}">
@@ -811,11 +815,13 @@
                                         <label class="form-label fw-semibold required mb-0">NIK Anak (16 Digit)</label>
                                         <span id="edit-nik-anak-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                                     </div>
-                                    <input type="text" name="nik_anak" id="edit-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'edit-nik-anak-counter')" class="form-control" required>
+                                    <input type="text" name="nik_anak" id="edit-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'edit-nik-anak-counter'); validateBusuiChildHints('edit')" class="form-control" required>
+                                    <div id="edit-nik-anak-hint" class="fs-8 mt-1"></div>
                                 </div>
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label fw-semibold required">Tanggal Lahir Anak</label>
-                                    <input type="date" name="tanggal_lahir_anak" id="edit-tanggal-lahir-anak" max="{{ now()->format('Y-m-d') }}" class="form-control" required>
+                                    <input type="date" name="tanggal_lahir_anak" id="edit-tanggal-lahir-anak" max="{{ $todayDateAttr }}" onchange="validateBusuiChildHints('edit')" class="form-control" required>
+                                    <div id="edit-child-age-hint" class="fs-8 mt-1"></div>
                                 </div>
                             </div>
                             <div>
@@ -847,7 +853,8 @@
                             </div>
                             <div>
                                 <label class="form-label fw-semibold">Tanggal Lahir Ibu <span class="text-muted fw-normal fs-8">(Internal Master Ibu)</span></label>
-                                <input type="date" name="tanggal_lahir_ibu" id="edit-tanggal-lahir-ibu" max="{{ now()->format('Y-m-d') }}" onchange="validateMotherNikHint('edit')" class="form-control">
+                                <input type="date" name="tanggal_lahir_ibu" id="edit-tanggal-lahir-ibu" max="{{ $todayDateAttr }}" onchange="validateMotherNikHint('edit')" class="form-control">
+                                <div id="edit-ibu-age-hint" class="fs-8 mt-1"></div>
                                 <div class="form-text fs-8">Disimpan utuh di Master Ibu &amp; untuk cek NIK Ibu; tidak ikut diekspor ke template-04.</div>
                             </div>
                             <div>
@@ -907,11 +914,13 @@
                 <form id="form-pindah" method="POST" action="" onsubmit="return checkMoveNikBeforeSubmit(event, this)">
                     @csrf
                     @method('PATCH')
-                    <input type="hidden" name="target_kode" value="{{ $moveTarget['kode'] }}">
+                    @if ($kategori->kode !== 'busui')
+                        <input type="hidden" name="target_kode" value="{{ $moveTarget['kode'] }}">
+                    @endif
                     <div class="card-body p-6 d-flex flex-column gap-4">
                         <p class="mb-0 text-gray-700 fw-semibold">
                             Pindahkan <strong id="pindah-nama" class="text-gray-900"></strong> dari
-                            <strong>{{ $kategori->nama }}</strong> ke <strong>{{ $moveTarget['label'] }}</strong>?
+                            <strong>{{ $kategori->nama }}</strong> ke <strong id="pindah-target-label">{{ $moveTarget['label'] }}</strong>?
                         </p>
                         @if ($moveTarget['kode'] === 'busui')
                             <div class="separator separator-dashed"></div>
@@ -925,11 +934,13 @@
                                     <label class="form-label fw-semibold required mb-0">NIK Anak (16 Digit)</label>
                                     <span id="pindah-nik-anak-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                                 </div>
-                                <input type="text" name="nik_anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'pindah-nik-anak-counter')" class="form-control" required placeholder="16 digit NIK anak">
+                                <input type="text" name="nik_anak" id="pindah-busui-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'pindah-nik-anak-counter'); validateMoveBusuiChildHints()" class="form-control" required placeholder="16 digit NIK anak">
+                                <div id="pindah-busui-nik-anak-hint" class="fs-8 mt-1"></div>
                             </div>
                             <div>
                                 <label class="form-label fw-semibold required">Tanggal Lahir Anak</label>
-                                <input type="date" name="tanggal_lahir_anak" max="{{ now()->format('Y-m-d') }}" class="form-control" required>
+                                <input type="date" name="tanggal_lahir_anak" id="pindah-busui-tgl-anak" max="{{ $todayDateAttr }}" onchange="validateMoveBusuiChildHints()" class="form-control" required>
+                                <div id="pindah-busui-child-age-hint" class="fs-8 mt-1"></div>
                             </div>
                             <div>
                                 <label class="form-label fw-semibold">LILA Anak (cm)</label>
@@ -937,7 +948,15 @@
                             </div>
                         @elseif ($moveTarget['kode'] === 'batita')
                             <div class="separator separator-dashed"></div>
-                            <div class="text-muted fw-bold text-uppercase fs-8">Lanjutkan Anak ke Batita (Ibu otomatis menjadi Data Ibu)</div>
+                            <div class="text-muted fw-bold text-uppercase fs-8">Lanjutkan Anak ke Batita / Balita (Ibu otomatis menjadi Data Ibu)</div>
+                            <div>
+                                <label class="form-label fw-semibold required">Kategori Tujuan</label>
+                                <select name="target_kode" id="pindah-target-kode" onchange="syncMoveTargetLabel(); validateMoveChildHints(false)" class="form-select" required>
+                                    <option value="batita">Batita (Usia &lt; 3 tahun)</option>
+                                    <option value="balita">Balita (Usia 3 – &lt; 5 tahun)</option>
+                                </select>
+                                <div class="form-text fs-8">Otomatis diarahkan ke Balita jika usia anak sudah &ge; 3 tahun (tetap bisa disesuaikan).</div>
+                            </div>
                             <div>
                                 <label class="form-label fw-semibold required">Nama Anak</label>
                                 <input type="text" name="nama_anak" id="pindah-nama-anak" class="form-control" required placeholder="Nama lengkap anak">
@@ -947,18 +966,18 @@
                                     <label class="form-label fw-semibold required mb-0">NIK Anak (16 Digit)</label>
                                     <span id="pindah-nik-anak-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                                 </div>
-                                <input type="text" name="nik_anak" id="pindah-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'pindah-nik-anak-counter'); validateMoveChildHints()" class="form-control" required placeholder="16 digit NIK anak">
+                                <input type="text" name="nik_anak" id="pindah-nik-anak" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'pindah-nik-anak-counter'); validateMoveChildHints(false)" class="form-control" required placeholder="16 digit NIK anak">
                                 <div id="pindah-nik-anak-hint" class="fs-8 mt-1"></div>
                             </div>
                             <div class="row g-4">
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label fw-semibold required">Tanggal Lahir Anak</label>
-                                    <input type="date" name="tanggal_lahir_anak" id="pindah-tgl-anak" max="{{ now()->format('Y-m-d') }}" onchange="validateMoveChildHints()" class="form-control" required>
+                                    <input type="date" name="tanggal_lahir_anak" id="pindah-tgl-anak" max="{{ now()->format('Y-m-d') }}" onchange="validateMoveChildHints(true)" class="form-control" required>
                                     <div id="pindah-tgl-anak-hint" class="fs-8 mt-1"></div>
                                 </div>
                                 <div class="col-12 col-sm-6">
                                     <label class="form-label fw-semibold required">Jenis Kelamin Anak</label>
-                                    <select name="jenis_kelamin_anak" id="pindah-jk-anak" onchange="validateMoveChildHints()" class="form-select" required>
+                                    <select name="jenis_kelamin_anak" id="pindah-jk-anak" onchange="validateMoveChildHints(false)" class="form-select" required>
                                         <option value="L">Laki-laki (L)</option>
                                         <option value="P">Perempuan (P)</option>
                                     </select>
@@ -979,178 +998,188 @@
         </div>
     @endif
 
-    @if ($isSuperAdmin)
-        {{-- Modal Import Excel (hanya Super Admin) --}}
-        <div id="modal-import" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-import')">
-            <div class="card mbg-modal-dialog mbg-modal-sm">
-                <div class="card-header">
-                    <h3 class="card-title fw-bold">Import Excel — {{ $kategori->nama }}</h3>
-                    <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-import')">
-                        <i class="bi bi-x-lg fs-5"></i>
-                    </button>
-                </div>
-                <form method="POST" action="{{ route('penerima.import', ['kategori' => $kategori->kode]) }}" enctype="multipart/form-data">
-                    @csrf
-                    <div class="card-body p-6 d-flex flex-column gap-4">
-                        <div class="d-flex flex-column gap-2 p-3 rounded bg-light-primary">
-                            <div class="text-gray-800 fw-semibold fs-7">
-                                Gunakan template Excel resmi untuk kategori <strong>{{ $kategori->nama }}</strong> agar kolom wajib dan kolom dinamis sesuai.
-                            </div>
-                            <div>
-                                <a href="{{ route('penerima.template', ['kategori' => $kategori->kode]) }}"
-                                   data-no-partial
-                                   class="btn btn-sm btn-primary">
-                                    <i class="bi bi-download me-1"></i>Unduh Template {{ $kategori->nama }} (.xlsx)
-                                </a>
-                            </div>
+    {{-- Modal Import Excel --}}
+    <div id="modal-import" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-import')">
+        <div class="card mbg-modal-dialog mbg-modal-sm">
+            <div class="card-header">
+                <h3 class="card-title fw-bold">Import Excel — {{ $kategori->nama }}</h3>
+                <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-import')">
+                    <i class="bi bi-x-lg fs-5"></i>
+                </button>
+            </div>
+            <form method="POST" action="{{ route('penerima.import', ['kategori' => $kategori->kode]) }}" enctype="multipart/form-data">
+                @csrf
+                <div class="card-body p-6 d-flex flex-column gap-4">
+                    <div class="d-flex flex-column gap-2 p-3 rounded bg-light-primary">
+                        <div class="text-gray-800 fw-semibold fs-7">
+                            Gunakan template Excel resmi untuk kategori <strong>{{ $kategori->nama }}</strong> agar kolom wajib dan kolom dinamis sesuai.
                         </div>
                         <div>
-                            <label class="form-label fw-semibold required">Dusun Tujuan</label>
+                            <a href="{{ route('penerima.template', ['kategori' => $kategori->kode]) }}"
+                               data-no-partial
+                               class="btn btn-sm btn-primary">
+                                <i class="bi bi-download me-1"></i>Unduh Template {{ $kategori->nama }} (.xlsx)
+                            </a>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label fw-semibold required">Dusun Tujuan</label>
+                        @if ($isSuperAdmin)
                             <select name="dusun_id" class="form-select" required>
                                 @foreach ($dusunList as $dusun)
                                     <option value="{{ $dusun->id }}">{{ $dusun->nama }}</option>
                                 @endforeach
                             </select>
-                        </div>
-                        <div>
-                            <label class="form-label fw-semibold required">File Excel (.xlsx / .xls)</label>
-                            <input type="file" name="file" accept=".xlsx,.xls" class="form-control" required>
-                        </div>
-                        <div class="p-3 rounded bg-light">
-                            <label class="form-check form-check-sm form-check-custom d-flex align-items-start gap-2 mb-0 cursor-pointer">
-                                <input type="checkbox" name="import_all_sheets" value="1" class="form-check-input mt-1" checked>
-                                <span class="form-check-label fw-semibold fs-7 text-gray-800">
-                                    Import semua sheet kategori sekaligus (jika file berisi Bumil, Busui, Batita, Balita)
-                                </span>
-                            </label>
-                        </div>
+                        @else
+                            <input type="hidden" name="dusun_id" value="{{ $user?->dusun_id }}">
+                            <input type="text" class="form-control bg-light" value="{{ $user?->dusun?->nama }}" disabled>
+                        @endif
                     </div>
-                    <div class="card-footer d-flex justify-content-end gap-2 p-4">
-                        <button type="button" class="btn btn-light" onclick="closeModal('modal-import')">Batal</button>
-                        <button type="submit" class="btn btn-primary">Import</button>
+                    <div>
+                        <label class="form-label fw-semibold required">File Excel (.xlsx / .xls)</label>
+                        <input type="file" name="file" accept=".xlsx,.xls" class="form-control" required>
                     </div>
-                </form>
-            </div>
+                    <div class="p-3 rounded bg-light">
+                        <label class="form-check form-check-sm form-check-custom d-flex align-items-start gap-2 mb-0 cursor-pointer">
+                            <input type="checkbox" name="import_all_sheets" value="1" class="form-check-input mt-1" checked>
+                            <span class="form-check-label fw-semibold fs-7 text-gray-800">
+                                Import semua sheet kategori sekaligus (jika file berisi Bumil, Busui, Batita, Balita)
+                            </span>
+                        </label>
+                    </div>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2 p-4">
+                    <button type="button" class="btn btn-light" onclick="closeModal('modal-import')">Batal</button>
+                    <button type="submit" class="btn btn-primary">Import</button>
+                </div>
+            </form>
         </div>
-    @endif
+    </div>
 
-    @if ($isSuperAdmin)
-        {{-- Modal Konfirmasi Hapus --}}
-        <div id="modal-hapus" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-hapus')">
+    {{-- Modal Konfirmasi Hapus --}}
+    <div id="modal-hapus" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-hapus')">
+        <div class="card mbg-modal-dialog mbg-modal-sm">
+            <div class="card-header">
+                <h3 class="card-title fw-bold text-danger">Hapus Data</h3>
+                <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-hapus')">
+                    <i class="bi bi-x-lg fs-5"></i>
+                </button>
+            </div>
+            <form id="form-hapus" method="POST" action="">
+                @csrf
+                @method('DELETE')
+                <div class="card-body p-6">
+                    <p class="mb-0 text-gray-700 fw-semibold">
+                        Yakin ingin menghapus data <strong id="hapus-nama" class="text-gray-900"></strong>?
+                        Tindakan ini tidak dapat dibatalkan.
+                    </p>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2 p-4">
+                    <button type="button" class="btn btn-light" onclick="closeModal('modal-hapus')">Batal</button>
+                    <button type="submit" class="btn btn-danger">Ya, Hapus</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Konfirmasi Hapus Massal / Semua --}}
+    <div id="modal-hapus-bulk" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-hapus-bulk')">
+        <div class="card mbg-modal-dialog mbg-modal-sm">
+            <div class="card-header">
+                <h3 class="card-title fw-bold text-danger" id="hapus-bulk-title">Hapus Data</h3>
+                <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-hapus-bulk')">
+                    <i class="bi bi-x-lg fs-5"></i>
+                </button>
+            </div>
+            <form id="form-hapus-bulk" method="POST" action="{{ route('penerima.bulkDestroy', ['kategori' => $kategori->kode]) }}">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="mode" id="hapus-bulk-mode" value="selected">
+                <input type="hidden" name="q" value="{{ request('q') }}">
+                <input type="hidden" name="dusun_id" value="{{ $isSuperAdmin ? request('dusun_id') : $user?->dusun_id }}">
+                <input type="hidden" name="jenis_kelamin" value="{{ request('jenis_kelamin') }}">
+                <input type="hidden" name="status_validasi" value="{{ request('status_validasi') }}">
+                <div id="hapus-bulk-ids"></div>
+                <div class="card-body p-6 d-flex flex-column gap-4">
+                    <p class="mb-0 text-gray-700 fw-semibold" id="hapus-bulk-message"></p>
+
+                    <div id="hapus-bulk-verify-wrap" class="d-none flex-column gap-3 p-4 rounded bg-light-danger">
+                        <div class="fw-bold text-danger fs-7">Verifikasi 2 Langkah Diperlukan</div>
+                        <label class="form-check form-check-sm form-check-custom d-flex align-items-start gap-2 mb-0 cursor-pointer">
+                            <input type="checkbox" id="hapus-bulk-confirm-check" class="form-check-input mt-1" onchange="updateBulkDeleteVerify()">
+                            <span class="form-check-label fw-semibold fs-7 text-gray-800">
+                                Langkah 1: Saya mengerti semua data tersebut akan dihapus permanen.
+                            </span>
+                        </label>
+                        <div>
+                            <label class="form-label fw-semibold fs-7 text-gray-800 mb-1" for="hapus-bulk-confirm-input">
+                                Langkah 2: Ketik <code>HAPUS</code> untuk melanjutkan
+                            </label>
+                            <input type="text"
+                                   id="hapus-bulk-confirm-input"
+                                   name="confirm_text"
+                                   class="form-control form-control-sm"
+                                   autocomplete="off"
+                                   placeholder="Ketik HAPUS"
+                                   oninput="updateBulkDeleteVerify()">
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2 p-4">
+                    <button type="button" class="btn btn-light" onclick="closeModal('modal-hapus-bulk')">Batal</button>
+                    <button type="submit" id="hapus-bulk-submit" class="btn btn-danger">Ya, Hapus</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Konfirmasi Kolom Dinamis Baru Saat Import --}}
+    @if (session('pending_import'))
+        @php($pendingImport = session('pending_import'))
+        <div id="modal-import-confirm" class="mbg-modal-backdrop is-open" onclick="if (event.target === this) closeModal('modal-import-confirm')">
             <div class="card mbg-modal-dialog mbg-modal-sm">
                 <div class="card-header">
-                    <h3 class="card-title fw-bold text-danger">Hapus Data</h3>
-                    <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-hapus')">
+                    <h3 class="card-title fw-bold text-warning">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Kolom Dinamis Baru Terdeteksi
+                    </h3>
+                    <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-import-confirm')">
                         <i class="bi bi-x-lg fs-5"></i>
                     </button>
                 </div>
-                <form id="form-hapus" method="POST" action="">
+                <form method="POST" action="{{ route('penerima.import', ['kategori' => $kategori->kode]) }}">
                     @csrf
-                    @method('DELETE')
-                    <div class="card-body p-6">
+                    <input type="hidden" name="pending_import_token" value="{{ $pendingImport['token'] }}">
+                    <input type="hidden" name="dusun_id" value="{{ $pendingImport['dusun_id'] }}">
+                    <input type="hidden" name="import_all_sheets" value="{{ $pendingImport['import_all_sheets'] ? '1' : '0' }}">
+                    <div class="card-body p-6 d-flex flex-column gap-4">
                         <p class="mb-0 text-gray-700 fw-semibold">
-                            Yakin ingin menghapus data <strong id="hapus-nama" class="text-gray-900"></strong>?
-                            Tindakan ini tidak dapat dibatalkan.
+                            File Excel Anda memiliki kolom dinamis yang belum terdaftar di sistem:
+                        </p>
+                        <ul class="mb-0 ps-5 text-gray-900 fw-bold">
+                            @foreach ($pendingImport['missing_columns'] as $colLabel)
+                                <li>{{ $colLabel }}</li>
+                            @endforeach
+                        </ul>
+                        <p class="mb-0 text-muted fs-7">
+                            @if ($isSuperAdmin)
+                                Pilih <strong>Tambahkan Otomatis &amp; Import</strong> agar kolom tersebut langsung dibuatkan di sistem beserta nilainya, atau <strong>Lewati Kolom Baru</strong> untuk mengimpor data utama saja.
+                            @else
+                                Kolom dinamis baru hanya dapat ditambahkan oleh Super Admin. Pilih <strong>Lewati Kolom Baru &amp; Import</strong> untuk tetap mengimpor data utama ke wilayah Anda.
+                            @endif
                         </p>
                     </div>
-                    <div class="card-footer d-flex justify-content-end gap-2 p-4">
-                        <button type="button" class="btn btn-light" onclick="closeModal('modal-hapus')">Batal</button>
-                        <button type="submit" class="btn btn-danger">Ya, Hapus</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        {{-- Modal Konfirmasi Hapus Massal / Semua --}}
-        <div id="modal-hapus-bulk" class="mbg-modal-backdrop" onclick="if (event.target === this) closeModal('modal-hapus-bulk')">
-            <div class="card mbg-modal-dialog mbg-modal-sm">
-                <div class="card-header">
-                    <h3 class="card-title fw-bold text-danger" id="hapus-bulk-title">Hapus Data</h3>
-                    <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-hapus-bulk')">
-                        <i class="bi bi-x-lg fs-5"></i>
-                    </button>
-                </div>
-                <form id="form-hapus-bulk" method="POST" action="{{ route('penerima.bulkDestroy', ['kategori' => $kategori->kode]) }}">
-                    @csrf
-                    @method('DELETE')
-                    <input type="hidden" name="mode" id="hapus-bulk-mode" value="selected">
-                    <input type="hidden" name="q" value="{{ request('q') }}">
-                    <input type="hidden" name="dusun_id" value="{{ request('dusun_id') }}">
-                    <input type="hidden" name="jenis_kelamin" value="{{ request('jenis_kelamin') }}">
-                    <input type="hidden" name="status_validasi" value="{{ request('status_validasi') }}">
-                    <div id="hapus-bulk-ids"></div>
-                    <div class="card-body p-6 d-flex flex-column gap-4">
-                        <p class="mb-0 text-gray-700 fw-semibold" id="hapus-bulk-message"></p>
-
-                        <div id="hapus-bulk-verify-wrap" class="d-none flex-column gap-3 p-4 rounded bg-light-danger">
-                            <div class="fw-bold text-danger fs-7">Verifikasi 2 Langkah Diperlukan</div>
-                            <label class="form-check form-check-sm form-check-custom d-flex align-items-start gap-2 mb-0 cursor-pointer">
-                                <input type="checkbox" id="hapus-bulk-confirm-check" class="form-check-input mt-1" onchange="updateBulkDeleteVerify()">
-                                <span class="form-check-label fw-semibold fs-7 text-gray-800">
-                                    Langkah 1: Saya mengerti semua data tersebut akan dihapus permanen.
-                                </span>
-                            </label>
-                            <div>
-                                <label class="form-label fw-semibold fs-7 text-gray-800 mb-1" for="hapus-bulk-confirm-input">
-                                    Langkah 2: Ketik <code>HAPUS</code> untuk melanjutkan
-                                </label>
-                                <input type="text"
-                                       id="hapus-bulk-confirm-input"
-                                       name="confirm_text"
-                                       class="form-control form-control-sm"
-                                       autocomplete="off"
-                                       placeholder="Ketik HAPUS"
-                                       oninput="updateBulkDeleteVerify()">
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card-footer d-flex justify-content-end gap-2 p-4">
-                        <button type="button" class="btn btn-light" onclick="closeModal('modal-hapus-bulk')">Batal</button>
-                        <button type="submit" id="hapus-bulk-submit" class="btn btn-danger">Ya, Hapus</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-        {{-- Modal Konfirmasi Kolom Dinamis Baru Saat Import --}}
-        @if (session('pending_import'))
-            @php($pendingImport = session('pending_import'))
-            <div id="modal-import-confirm" class="mbg-modal-backdrop is-open" onclick="if (event.target === this) closeModal('modal-import-confirm')">
-                <div class="card mbg-modal-dialog mbg-modal-sm">
-                    <div class="card-header">
-                        <h3 class="card-title fw-bold text-warning">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>Kolom Dinamis Baru Terdeteksi
-                        </h3>
-                        <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeModal('modal-import-confirm')">
-                            <i class="bi bi-x-lg fs-5"></i>
+                    <div class="card-footer d-flex flex-wrap justify-content-end gap-2 p-4">
+                        <button type="submit" name="cancel_import" value="1" class="btn btn-light">Batal</button>
+                        <button type="submit" name="skip_missing_kolom" value="1" class="btn {{ $isSuperAdmin ? 'btn-light-warning' : 'btn-primary' }}">
+                            {{ $isSuperAdmin ? 'Lewati Kolom Baru' : 'Lewati Kolom Baru & Import' }}
                         </button>
-                    </div>
-                    <form method="POST" action="{{ route('penerima.import', ['kategori' => $kategori->kode]) }}">
-                        @csrf
-                        <input type="hidden" name="pending_import_token" value="{{ $pendingImport['token'] }}">
-                        <input type="hidden" name="dusun_id" value="{{ $pendingImport['dusun_id'] }}">
-                        <input type="hidden" name="import_all_sheets" value="{{ $pendingImport['import_all_sheets'] ? '1' : '0' }}">
-                        <div class="card-body p-6 d-flex flex-column gap-4">
-                            <p class="mb-0 text-gray-700 fw-semibold">
-                                File Excel Anda memiliki kolom dinamis yang belum terdaftar di sistem:
-                            </p>
-                            <ul class="mb-0 ps-5 text-gray-900 fw-bold">
-                                @foreach ($pendingImport['missing_columns'] as $colLabel)
-                                    <li>{{ $colLabel }}</li>
-                                @endforeach
-                            </ul>
-                            <p class="mb-0 text-muted fs-7">
-                                Pilih <strong>Tambahkan Otomatis &amp; Import</strong> agar kolom tersebut langsung dibuatkan di sistem beserta nilainya, atau <strong>Lewati Kolom Baru</strong> untuk mengimpor data utama saja.
-                            </p>
-                        </div>
-                        <div class="card-footer d-flex flex-wrap justify-content-end gap-2 p-4">
-                            <button type="submit" name="cancel_import" value="1" class="btn btn-light">Batal</button>
-                            <button type="submit" name="skip_missing_kolom" value="1" class="btn btn-light-warning">Lewati Kolom Baru</button>
+                        @if ($isSuperAdmin)
                             <button type="submit" name="auto_create_kolom" value="1" class="btn btn-primary">Tambahkan Otomatis &amp; Import</button>
-                        </div>
-                    </form>
-                </div>
+                        @endif
+                    </div>
+                </form>
             </div>
-        @endif
+        </div>
     @endif
 
     {{-- Modal Konfirmasi Peringatan NIK Tidak Sesuai (Super Admin & Petugas Dusun) --}}
@@ -1216,6 +1245,40 @@
         updateNikCounter(input, counterId);
     }
 
+    function subtractMonthsDate(baseDate, months) {
+        if (window.mbgDateUtils) return window.mbgDateUtils.subtractMonthsDate(baseDate, months);
+        const d = new Date(baseDate.getFullYear(), baseDate.getMonth() - months, baseDate.getDate());
+        return d;
+    }
+
+    function formatLocalAgeLabel(dob, now, includeMonths) {
+        if (window.mbgDateUtils) return window.mbgDateUtils.formatAgeLabel(dob, now, includeMonths);
+        let totalMonths = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
+        if (now.getDate() < dob.getDate()) totalMonths--;
+        totalMonths = Math.max(0, totalMonths);
+        const years = Math.floor(totalMonths / 12);
+        const remMonths = totalMonths % 12;
+        if (years > 0) {
+            const base = years + ' thn' + (remMonths > 0 ? ' ' + remMonths + ' bln' : '');
+            return includeMonths ? base + ' (' + totalMonths + ' bln)' : base;
+        }
+        return totalMonths + ' bln';
+    }
+
+    function autoFillDobFromNik(nikVal, dobEl, jkEl, mode) {
+        if (!window.mbgDateUtils || !dobEl || dobEl.value) return false;
+        const parsed = window.mbgDateUtils.parseDobFromNik(nikVal, mode);
+        if (!parsed) return false;
+        window.mbgDateUtils.setDateInputValue(dobEl, parsed.iso);
+        if (jkEl && mode === 'child') {
+            jkEl.value = parsed.jk;
+            if (window.jQuery && jkEl.classList.contains('select2-hidden-accessible')) {
+                window.jQuery(jkEl).trigger('change.select2');
+            }
+        }
+        return true;
+    }
+
     function validatePenerimaHints(prefix) {
         const nikEl = document.getElementById(prefix + '-nik');
         const dobEl = document.getElementById(prefix + '-tanggal-lahir');
@@ -1223,33 +1286,51 @@
         const nikHint = document.getElementById(prefix + '-nik-hint');
         const ageHint = document.getElementById(prefix + '-age-hint');
         const kategoriKode = "{{ $kategori->kode }}";
+        const isMotherCategory = kategoriKode === 'bumil' || kategoriKode === 'busui';
+
+        const nikVal = nikEl ? nikEl.value : '';
+        if (nikVal.length === 16 && dobEl && !dobEl.value) {
+            autoFillDobFromNik(nikVal, dobEl, jkEl, isMotherCategory ? 'mother' : 'child');
+        }
 
         const dobVal = dobEl ? dobEl.value : '';
         const jkVal = jkEl ? jkEl.value : '';
-        const nikVal = nikEl ? nikEl.value : '';
 
         if (ageHint) {
             if (dobVal && /^\d{4}-\d{2}-\d{2}$/.test(dobVal)) {
                 const parts = dobVal.split('-').map(Number);
                 const dob = new Date(parts[0], parts[1] - 1, parts[2]);
                 const now = new Date();
-                let totalMonths = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
-                if (now.getDate() < dob.getDate()) totalMonths--;
-                const years = Math.floor(Math.max(0, totalMonths) / 12);
-                const remMonths = Math.max(0, totalMonths) % 12;
-                const label = years > 0
-                    ? years + ' thn' + (remMonths > 0 ? ' ' + remMonths + ' bln' : '') + ' (' + totalMonths + ' bln)'
-                    : totalMonths + ' bln';
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const min6Cutoff = subtractMonthsDate(today, 6);
+                const age36Cutoff = subtractMonthsDate(today, 36);
+                const age60Cutoff = subtractMonthsDate(today, 60);
+                const age12YrCutoff = subtractMonthsDate(today, 144);
+                const label = formatLocalAgeLabel(dob, today, !isMotherCategory);
 
-                if (totalMonths < 6) {
+                if (isMotherCategory) {
+                    if (dob > min6Cutoff) {
+                        ageHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                        ageHint.textContent = '⚠ Usia Ibu: ' + label + ' — Periksa kembali! Pastikan yang diisi Tanggal Lahir Ibu (bukan tanggal lahir anak).';
+                    } else if (dob > age12YrCutoff) {
+                        ageHint.className = 'fs-8 mt-1 text-warning fw-semibold';
+                        ageHint.textContent = '⚠ Usia Ibu: ' + label + ' — Pastikan Tanggal Lahir Ibu sudah benar.';
+                    } else {
+                        ageHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                        ageHint.textContent = '✓ Usia Ibu: ' + label;
+                    }
+                } else if (dob > min6Cutoff) {
                     ageHint.className = 'fs-8 mt-1 text-danger fw-semibold';
-                    ageHint.textContent = 'Usia: ' + label + ' — Minimal 6 bulan.';
-                } else if ((kategoriKode === 'batita' || kategoriKode === 'balita') && totalMonths >= 60) {
+                    ageHint.textContent = '⚠ Usia: ' + label + ' — Di bawah 6 bln (aturan template Excel). Tetap bisa disimpan dengan peringatan.';
+                } else if (dob <= age60Cutoff) {
                     ageHint.className = 'fs-8 mt-1 text-danger fw-semibold';
-                    ageHint.textContent = 'Usia: ' + label + ' — Maksimal 59 bln (< 5 thn sesuai standar Balita).';
+                    ageHint.textContent = '⚠ Usia: ' + label + ' — Melebihi 59 bln (aturan template Excel POS - Balita). Tetap bisa disimpan dengan peringatan.';
+                } else if (kategoriKode === 'batita' && dob <= age36Cutoff) {
+                    ageHint.className = 'fs-8 mt-1 text-warning fw-semibold';
+                    ageHint.textContent = '⚠ Usia: ' + label + ' (≥ 3 thn) — Tetap bisa disimpan, lalu disarankan pindah ke kategori Balita.';
                 } else {
                     ageHint.className = 'fs-8 mt-1 text-success fw-semibold';
-                    ageHint.textContent = 'Usia: ' + label + ' ✓';
+                    ageHint.textContent = '✓ Usia: ' + label;
                 }
             } else {
                 ageHint.textContent = '';
@@ -1273,6 +1354,166 @@
                 nikHint.textContent = '';
             }
         }
+
+        if (kategoriKode === 'busui') {
+            validateBusuiChildHints(prefix);
+        } else if (kategoriKode === 'batita' || kategoriKode === 'balita') {
+            validateMotherNikHint(prefix);
+        }
+    }
+
+    function validateBusuiChildHints(prefix) {
+        const motherDobEl = document.getElementById(prefix + '-tanggal-lahir');
+        const childDobEl = document.getElementById(prefix + '-tanggal-lahir-anak');
+        const childNikEl = document.getElementById(prefix + '-nik-anak');
+        const childAgeHint = document.getElementById(prefix + '-child-age-hint');
+        const childNikHint = document.getElementById(prefix + '-nik-anak-hint');
+
+        const childNikVal = childNikEl ? childNikEl.value : '';
+        if (childNikVal.length === 16 && childDobEl && !childDobEl.value) {
+            autoFillDobFromNik(childNikVal, childDobEl, null, 'child');
+        }
+
+        const childDobVal = childDobEl ? childDobEl.value : '';
+        const motherDobVal = motherDobEl ? motherDobEl.value : '';
+
+        if (childAgeHint) {
+            if (childDobVal && /^\d{4}-\d{2}-\d{2}$/.test(childDobVal)) {
+                const parts = childDobVal.split('-').map(Number);
+                const childDob = new Date(parts[0], parts[1] - 1, parts[2]);
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const twoYearsAgo = subtractMonthsDate(today, 24);
+                const label = formatLocalAgeLabel(childDob, today, true);
+
+                let motherDob = null;
+                if (motherDobVal && /^\d{4}-\d{2}-\d{2}$/.test(motherDobVal)) {
+                    const mp = motherDobVal.split('-').map(Number);
+                    motherDob = new Date(mp[0], mp[1] - 1, mp[2]);
+                }
+
+                if (motherDob && childDob <= motherDob) {
+                    childAgeHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childAgeHint.textContent = '⚠ Tanggal lahir anak harus setelah Tanggal Lahir Ibu (cek jangan sampai tertukar).';
+                } else if (childDob < twoYearsAgo) {
+                    const age36Cutoff = subtractMonthsDate(today, 36);
+                    const targetText = childDob <= age36Cutoff ? 'Batita / Balita' : 'Batita';
+                    childAgeHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childAgeHint.textContent = '⚠ Usia Anak: ' + label + ' (> 2 thn aturan template Excel). Tetap bisa disimpan, lalu disarankan pindah ke ' + targetText + '.';
+                } else {
+                    childAgeHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                    childAgeHint.textContent = '✓ Usia Anak: ' + label + ' (sesuai Ibu Menyusui ≤ 2 thn).';
+                }
+            } else {
+                childAgeHint.textContent = '';
+            }
+        }
+
+        if (childNikHint) {
+            if (childNikVal.length === 16 && childDobVal && /^\d{4}-\d{2}-\d{2}$/.test(childDobVal)) {
+                const expL = computeNikSegment(childDobVal, 'L');
+                const expP = computeNikSegment(childDobVal, 'P');
+                const actual = childNikVal.slice(6, 12);
+                if (actual === expL || actual === expP) {
+                    childNikHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                    childNikHint.textContent = '✓ NIK Anak cocok dengan Tanggal Lahir Anak.';
+                } else {
+                    childNikHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childNikHint.textContent = '⚠ Digit 7–12 NIK Anak (' + actual + ') tidak sesuai Tgl Lahir Anak (seharusnya ' + expL + ' / ' + expP + ').';
+                }
+            } else {
+                childNikHint.textContent = '';
+            }
+        }
+    }
+
+    function validateHphtHint(prefix) {
+        const hphtEl = document.getElementById(prefix + '-hpht');
+        const hphtHint = document.getElementById(prefix + '-hpht-hint');
+        if (!hphtHint) return;
+
+        const val = hphtEl ? hphtEl.value : '';
+        if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+            const parts = val.split('-').map(Number);
+            const hphtDate = new Date(parts[0], parts[1] - 1, parts[2]);
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const elevenMonthsAgo = subtractMonthsDate(today, 11);
+            const weeks = Math.max(0, Math.floor((today - hphtDate) / (86400000 * 7)));
+            const monthsLabel = formatLocalAgeLabel(hphtDate, today, false);
+            if (hphtDate < elevenMonthsAgo) {
+                hphtHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                hphtHint.textContent = '⚠ Usia kehamilan: ~' + weeks + ' minggu (' + monthsLabel + ') — > 11 bln aturan template Excel. Tetap bisa disimpan; jika sudah melahirkan, disarankan pindah ke Ibu Menyusui.';
+            } else {
+                hphtHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                hphtHint.textContent = '✓ Usia kehamilan: ~' + weeks + ' minggu (dalam rentang ≤ 11 bln).';
+            }
+        } else {
+            hphtHint.textContent = '';
+        }
+    }
+
+    function validateMoveBusuiChildHints() {
+        const form = document.getElementById('form-pindah');
+        const childDobEl = document.getElementById('pindah-busui-tgl-anak');
+        const childNikEl = document.getElementById('pindah-busui-nik-anak');
+        const childAgeHint = document.getElementById('pindah-busui-child-age-hint');
+        const childNikHint = document.getElementById('pindah-busui-nik-anak-hint');
+
+        const childNikVal = childNikEl ? childNikEl.value : '';
+        if (childNikVal.length === 16 && childDobEl && !childDobEl.value) {
+            autoFillDobFromNik(childNikVal, childDobEl, null, 'child');
+        }
+
+        const childDobVal = childDobEl ? childDobEl.value : '';
+        const motherDobVal = form ? (form.dataset.motherDob || '') : '';
+
+        if (childAgeHint) {
+            if (childDobVal && /^\d{4}-\d{2}-\d{2}$/.test(childDobVal)) {
+                const parts = childDobVal.split('-').map(Number);
+                const childDob = new Date(parts[0], parts[1] - 1, parts[2]);
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const twoYearsAgo = subtractMonthsDate(today, 24);
+                const label = formatLocalAgeLabel(childDob, today, true);
+
+                let motherDob = null;
+                if (motherDobVal && /^\d{4}-\d{2}-\d{2}$/.test(motherDobVal)) {
+                    const mp = motherDobVal.split('-').map(Number);
+                    motherDob = new Date(mp[0], mp[1] - 1, mp[2]);
+                }
+
+                if (motherDob && childDob <= motherDob) {
+                    childAgeHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childAgeHint.textContent = '⚠ Tanggal lahir anak harus setelah Tanggal Lahir Ibu.';
+                } else if (childDob < twoYearsAgo) {
+                    childAgeHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childAgeHint.textContent = '⚠ Usia Anak: ' + label + ' (> 2 thn aturan template Excel). Tetap bisa dipindahkan, lalu disarankan lanjut pindah ke Batita / Balita.';
+                } else {
+                    childAgeHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                    childAgeHint.textContent = '✓ Usia Anak: ' + label + ' (sesuai Ibu Menyusui ≤ 2 thn).';
+                }
+            } else {
+                childAgeHint.textContent = '';
+            }
+        }
+
+        if (childNikHint) {
+            if (childNikVal.length === 16 && childDobVal && /^\d{4}-\d{2}-\d{2}$/.test(childDobVal)) {
+                const expL = computeNikSegment(childDobVal, 'L');
+                const expP = computeNikSegment(childDobVal, 'P');
+                const actual = childNikVal.slice(6, 12);
+                if (actual === expL || actual === expP) {
+                    childNikHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                    childNikHint.textContent = '✓ NIK Anak cocok dengan Tanggal Lahir Anak.';
+                } else {
+                    childNikHint.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    childNikHint.textContent = '⚠ Digit 7–12 NIK Anak (' + actual + ') tidak sesuai Tgl Lahir Anak (seharusnya ' + expL + ' / ' + expP + ').';
+                }
+            } else {
+                childNikHint.textContent = '';
+            }
+        }
     }
 
     function openDeleteModal(actionUrl, nama) {
@@ -1284,14 +1525,26 @@
         openModal('modal-hapus');
     }
 
-    function validateMoveChildHints() {
+    function syncMoveTargetLabel() {
+        const targetSelect = document.getElementById('pindah-target-kode');
+        const targetLabel = document.getElementById('pindah-target-label');
+        if (!targetSelect || !targetLabel) return;
+        targetLabel.textContent = targetSelect.value === 'balita' ? 'Balita (Lanjut Anak)' : 'Batita (Lanjut Anak)';
+    }
+
+    function validateMoveChildHints(autoSelectTarget) {
         const nikEl = document.getElementById('pindah-nik-anak');
         const dobEl = document.getElementById('pindah-tgl-anak');
         const jkEl = document.getElementById('pindah-jk-anak');
+        const targetSelect = document.getElementById('pindah-target-kode');
         const nikHint = document.getElementById('pindah-nik-anak-hint');
         const dobHint = document.getElementById('pindah-tgl-anak-hint');
 
         const nikVal = nikEl ? nikEl.value : '';
+        let autoFilledFromNik = false;
+        if (nikVal.length === 16 && dobEl && !dobEl.value) {
+            autoFilledFromNik = autoFillDobFromNik(nikVal, dobEl, jkEl, 'child');
+        }
         const dobVal = dobEl ? dobEl.value : '';
         const jkVal = jkEl ? jkEl.value : '';
 
@@ -1300,20 +1553,33 @@
                 const parts = dobVal.split('-').map(Number);
                 const dob = new Date(parts[0], parts[1] - 1, parts[2]);
                 const now = new Date();
-                let totalMonths = (now.getFullYear() - dob.getFullYear()) * 12 + (now.getMonth() - dob.getMonth());
-                if (now.getDate() < dob.getDate()) totalMonths--;
-                const years = Math.floor(Math.max(0, totalMonths) / 12);
-                const remMonths = Math.max(0, totalMonths) % 12;
-                const label = years > 0
-                    ? years + ' thn' + (remMonths > 0 ? ' ' + remMonths + ' bln' : '') + ' (' + totalMonths + ' bln)'
-                    : totalMonths + ' bln';
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const min6Cutoff = subtractMonthsDate(today, 6);
+                const age36Cutoff = subtractMonthsDate(today, 36);
+                const age60Cutoff = subtractMonthsDate(today, 60);
+                const label = formatLocalAgeLabel(dob, today, true);
 
-                if (totalMonths < 6) {
+                if ((autoSelectTarget || autoFilledFromNik) && targetSelect) {
+                    targetSelect.value = dob <= age36Cutoff ? 'balita' : 'batita';
+                    syncMoveTargetLabel();
+                }
+
+                const chosenTarget = targetSelect ? targetSelect.value : 'batita';
+
+                if (dob > min6Cutoff) {
                     dobHint.className = 'fs-8 mt-1 text-danger fw-semibold';
-                    dobHint.textContent = '⚠ Usia ' + label + ' — Perbaiki Tanggal Lahir (minimal 6 bulan sesuai standar template).';
-                } else if (totalMonths >= 60) {
+                    dobHint.textContent = '⚠ Usia ' + label + ' — Di bawah 6 bulan (aturan template Excel: minimal 6 bulan).';
+                } else if (dob <= age60Cutoff) {
                     dobHint.className = 'fs-8 mt-1 text-danger fw-semibold';
-                    dobHint.textContent = '⚠ Usia ' + label + ' — Melebihi batas 59 bulan (standar Balita).';
+                    dobHint.textContent = '⚠ Usia ' + label + ' — Melebihi batas 59 bulan (aturan template Excel POS - Balita).';
+                } else if (dob <= age36Cutoff) {
+                    if (chosenTarget === 'balita') {
+                        dobHint.className = 'fs-8 mt-1 text-success fw-semibold';
+                        dobHint.textContent = '✓ Usia ' + label + ' (≥ 3 thn) — Langsung masuk kategori Balita.';
+                    } else {
+                        dobHint.className = 'fs-8 mt-1 text-warning fw-semibold';
+                        dobHint.textContent = '⚠ Usia ' + label + ' (≥ 3 thn) — Disarankan pilih tujuan Balita langsung.';
+                    }
                 } else {
                     dobHint.className = 'fs-8 mt-1 text-success fw-semibold';
                     dobHint.textContent = '✓ Usia ' + label + ' (sesuai standar 6–59 bln).';
@@ -1351,6 +1617,7 @@
         label.textContent = nama || '';
 
         if (typeof payload === 'object' && payload !== null) {
+            form.dataset.motherDob = payload.tanggal_lahir || '';
             const namaAnakEl = document.getElementById('pindah-nama-anak');
             if (namaAnakEl) namaAnakEl.value = payload.nama_anak || '';
             const nikAnakEl = document.getElementById('pindah-nik-anak');
@@ -1367,10 +1634,24 @@
                 const dd = parseInt(payload.nik_anak.slice(6, 8), 10);
                 jkAnakEl.value = dd > 40 ? 'P' : 'L';
             }
+        } else {
+            form.dataset.motherDob = '';
+        }
+
+        const busuiNikEl = document.getElementById('pindah-busui-nik-anak');
+        if (busuiNikEl) {
+            busuiNikEl.value = '';
+            updateNikCounter(busuiNikEl, 'pindah-nik-anak-counter');
+        }
+        const busuiTglEl = document.getElementById('pindah-busui-tgl-anak');
+        if (busuiTglEl && window.mbgDateUtils) {
+            window.mbgDateUtils.setDateInputValue(busuiTglEl, '');
         }
 
         openModal('modal-pindah');
-        validateMoveChildHints();
+        validateMoveChildHints(true);
+        validateMoveBusuiChildHints();
+        syncMoveTargetLabel();
     }
 
     function getSelectedRowIds() {
@@ -1481,11 +1762,49 @@
     function validateMotherNikHint(prefix) {
         const nikEl = document.getElementById(prefix + '-nik-ibu');
         const dobEl = document.getElementById(prefix + '-tanggal-lahir-ibu');
+        const childDobEl = document.getElementById(prefix + '-tanggal-lahir');
         const hintEl = document.getElementById(prefix + '-nik-ibu-hint');
-        if (!hintEl) return;
+        const ageHintEl = document.getElementById(prefix + '-ibu-age-hint');
 
         const nikVal = nikEl ? nikEl.value : '';
+        if (nikVal.length === 16 && dobEl && !dobEl.value) {
+            autoFillDobFromNik(nikVal, dobEl, null, 'mother');
+        }
+
         const dobVal = dobEl ? dobEl.value : '';
+        const childDobVal = childDobEl ? childDobEl.value : '';
+
+        if (ageHintEl) {
+            if (dobVal && /^\d{4}-\d{2}-\d{2}$/.test(dobVal)) {
+                const parts = dobVal.split('-').map(Number);
+                const ibuDob = new Date(parts[0], parts[1] - 1, parts[2]);
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const age12YrCutoff = subtractMonthsDate(today, 144);
+                const label = formatLocalAgeLabel(ibuDob, today, false);
+
+                let childDob = null;
+                if (childDobVal && /^\d{4}-\d{2}-\d{2}$/.test(childDobVal)) {
+                    const cp = childDobVal.split('-').map(Number);
+                    childDob = new Date(cp[0], cp[1] - 1, cp[2]);
+                }
+
+                if (childDob && ibuDob >= childDob) {
+                    ageHintEl.className = 'fs-8 mt-1 text-danger fw-semibold';
+                    ageHintEl.textContent = '⚠ Tanggal Lahir Ibu harus lebih awal dari Tanggal Lahir Anak.';
+                } else if (ibuDob > age12YrCutoff) {
+                    ageHintEl.className = 'fs-8 mt-1 text-warning fw-semibold';
+                    ageHintEl.textContent = '⚠ Usia Ibu: ' + label + ' — Pastikan Tanggal Lahir Ibu sudah benar.';
+                } else {
+                    ageHintEl.className = 'fs-8 mt-1 text-success fw-semibold';
+                    ageHintEl.textContent = '✓ Usia Ibu: ' + label;
+                }
+            } else {
+                ageHintEl.textContent = '';
+            }
+        }
+
+        if (!hintEl) return;
 
         if (nikVal.length !== 16) {
             hintEl.textContent = '';
@@ -1748,6 +2067,7 @@
         openModal('modal-edit');
         validatePenerimaHints('edit');
         validateMotherNikHint('edit');
+        validateHphtHint('edit');
     }
 </script>
 @endpush

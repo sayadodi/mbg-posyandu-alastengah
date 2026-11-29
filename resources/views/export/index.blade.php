@@ -6,6 +6,10 @@
     @php
         $user = auth()->user();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $petugasDusunNama = trim((string) ($user?->dusun?->nama ?? ''));
+        $petugasDusunLabel = \Illuminate\Support\Str::startsWith(mb_strtolower($petugasDusunNama), ['dusun ', 'posyandu '])
+            ? $petugasDusunNama
+            : 'Dusun ' . $petugasDusunNama;
     @endphp
 
     <div class="d-flex flex-wrap flex-stack mb-6 gap-3">
@@ -14,7 +18,7 @@
             <span class="text-muted fw-semibold fs-7">
                 Unduh laporan penerima dalam format Excel (.xlsx) atau PDF siap cetak
                 @unless ($isSuperAdmin)
-                    — <strong class="text-gray-800">Dusun {{ $user?->dusun?->nama }}</strong>
+                    — <strong class="text-gray-800">{{ $petugasDusunLabel }}</strong>
                 @endunless
             </span>
         </div>
@@ -72,6 +76,42 @@
                     </div>
                 </div>
 
+                @if ($selectedDusunId && $totalFiltered > 0)
+                    @if (($validationSummary['danger'] ?? 0) > 0)
+                        <div class="rounded border border-danger bg-light-danger p-4 fs-7 text-gray-800 d-flex flex-column gap-2">
+                            <div class="fw-bold text-danger d-flex align-items-center gap-2">
+                                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                                <span>{{ $validationSummary['danger'] }} data berstatus Merah (di luar aturan template Excel / NIK belum sesuai)</span>
+                            </div>
+                            <div class="fw-semibold text-gray-700">
+                                Anda tetap dapat mengunduh laporan sekarang, atau periksa terlebih dahulu agar 100% lolos validasi Excel:
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-1">
+                                @foreach ($validationSummary['danger_by_category'] as $catErr)
+                                    <a href="{{ route('penerima.index', array_filter(['kategori' => $catErr['kode'], 'dusun_id' => $isSuperAdmin ? $selectedDusunId : null, 'status_validasi' => 'merah'])) }}"
+                                       class="btn btn-sm btn-danger py-1 px-3 fs-8">
+                                        Cek {{ $catErr['nama'] }} ({{ $catErr['count'] }})
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @elseif (($validationSummary['warning'] ?? 0) > 0)
+                        <div class="rounded border border-warning bg-light-warning p-4 fs-7 text-gray-800 d-flex align-items-center gap-2">
+                            <i class="bi bi-info-circle-fill text-warning fs-5"></i>
+                            <span class="fw-semibold">
+                                Semua data lolos aturan utama template Excel. Terdapat <strong>{{ $validationSummary['warning'] }}</strong> data berstatus Kuning (data ibu/anak kosong atau Batita &ge; 3 thn siap pindah ke Balita).
+                            </span>
+                        </div>
+                    @else
+                        <div class="rounded border border-success bg-light-success p-4 fs-7 text-gray-800 d-flex align-items-center gap-2">
+                            <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                            <span class="fw-semibold">
+                                Semua <strong>{{ $totalFiltered }}</strong> data pada filter ini berstatus Hijau (lengkap &amp; sesuai aturan template Excel).
+                            </span>
+                        </div>
+                    @endif
+                @endif
+
                 <div class="bg-light-primary rounded p-5 fs-7 text-gray-700">
                     <div class="fw-bold text-gray-900 mb-2">Info Format Export:</div>
                     <p class="mb-1">
@@ -82,8 +122,8 @@
                         <strong>Excel Format Laporan Posyandu</strong>: Format multi-sheet (Master, Bumil, Busui, Batita, Balita) beserta seluruh kolom dinamis untuk dusun terpilih.
                     </p>
                     <p class="mb-0">
-                        <strong>PDF (.pdf)</strong>: Dokumen A4 Landscape siap cetak untuk dusun terpilih, lengkap dengan kop laporan,
-                        tabel per kategori, dan kolom tanda tangan petugas.
+                        <strong>PDF (.pdf)</strong>: Dokumen A4 Landscape siap cetak mengikuti struktur data <strong>Template Excel Utama</strong> (<code>template-04</code>)
+                        lengkap dengan kop resmi, Sub-Kategori (<code>POS - ...</code>), HPHT / data Anak Pendamping / data Ibu, dan tanda tangan petugas.
                     </p>
                 </div>
             </div>

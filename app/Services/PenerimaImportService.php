@@ -173,7 +173,7 @@ class PenerimaImportService
         return array_values(array_unique($missing));
     }
 
-    public function importTemplate04(Spreadsheet $spreadsheet, int $targetDusunId): array
+    public function importTemplate04(Spreadsheet $spreadsheet, int $targetDusunId, bool $restrictCrossDusunOverwrite = false): array
     {
         @set_time_limit(120);
 
@@ -212,6 +212,7 @@ class PenerimaImportService
             : null;
 
         $totalImported = 0;
+        $skippedOtherDusun = 0;
         $perKategoriCounts = [];
         $motherBatch = [];
 
@@ -235,7 +236,9 @@ class PenerimaImportService
             $kategoriMap,
             $hphtKolomBumil,
             $targetDusunId,
+            $restrictCrossDusunOverwrite,
             &$totalImported,
+            &$skippedOtherDusun,
             &$perKategoriCounts,
             &$motherBatch
         ) {
@@ -247,6 +250,14 @@ class PenerimaImportService
 
                 if ($nama === '' || $nik === '' || str_starts_with(strtolower($nama), 'tuliskan ')) {
                     continue;
+                }
+
+                if ($restrictCrossDusunOverwrite) {
+                    $existingDusunId = Penerima::where('nik', $nik)->value('dusun_id');
+                    if ($existingDusunId !== null && (int) $existingDusunId !== $targetDusunId) {
+                        $skippedOtherDusun++;
+                        continue;
+                    }
                 }
 
                 $tglLahir = $this->parseDate($cells[$tglIdx] ?? null) ?? '2000-01-01';
@@ -321,7 +332,7 @@ class PenerimaImportService
             }
 
             if (! empty($motherBatch)) {
-                MasterIbu::bulkSync($motherBatch);
+                MasterIbu::bulkSync($motherBatch, $restrictCrossDusunOverwrite ? $targetDusunId : null);
             }
         });
 
@@ -335,14 +346,16 @@ class PenerimaImportService
             'message' => $summary !== ''
                 ? "Berhasil mengimpor {$totalImported} data format Template Posyandu ({$summary})."
                 : "Berhasil mengimpor {$totalImported} data format Template Posyandu.",
+            'skipped_other_dusun' => $skippedOtherDusun,
         ];
     }
 
-    public function importLegacySheets(array $sheetTargets, int $targetDusunId, bool $autoCreateKolom): array
+    public function importLegacySheets(array $sheetTargets, int $targetDusunId, bool $autoCreateKolom, bool $restrictCrossDusunOverwrite = false): array
     {
         @set_time_limit(120);
 
         $totalImported = 0;
+        $skippedOtherDusun = 0;
         $perKategoriCounts = [];
         $missingColumns = [];
         $autoCreatedColumns = [];
@@ -352,7 +365,9 @@ class PenerimaImportService
             $sheetTargets,
             $targetDusunId,
             $autoCreateKolom,
+            $restrictCrossDusunOverwrite,
             &$totalImported,
+            &$skippedOtherDusun,
             &$perKategoriCounts,
             &$missingColumns,
             &$autoCreatedColumns,
@@ -410,6 +425,14 @@ class PenerimaImportService
 
                     if ($nik === '' || $nama === '' || in_array(strtolower($nik), ['nisn/nik', 'nik'], true)) {
                         continue;
+                    }
+
+                    if ($restrictCrossDusunOverwrite) {
+                        $existingDusunId = Penerima::where('nik', $nik)->value('dusun_id');
+                        if ($existingDusunId !== null && (int) $existingDusunId !== $targetDusunId) {
+                            $skippedOtherDusun++;
+                            continue;
+                        }
                     }
 
                     $jk = strtoupper(trim((string) ($cells[$jkIdx] ?? 'P')));
@@ -474,7 +497,7 @@ class PenerimaImportService
             }
 
             if (! empty($motherBatch)) {
-                MasterIbu::bulkSync($motherBatch);
+                MasterIbu::bulkSync($motherBatch, $restrictCrossDusunOverwrite ? $targetDusunId : null);
             }
         });
 
@@ -490,6 +513,7 @@ class PenerimaImportService
                 : "Berhasil mengimpor {$totalImported} data.",
             'auto_created' => array_unique($autoCreatedColumns),
             'missing' => array_unique($missingColumns),
+            'skipped_other_dusun' => $skippedOtherDusun,
         ];
     }
 

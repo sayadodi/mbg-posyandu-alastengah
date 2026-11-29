@@ -10,6 +10,12 @@
     --color-accent-ochre: #C68B43;
     --color-accent-terracotta: #C05C46;
 
+    /* Category Editorial Palette */
+    --cat-bumil: #C05C46;
+    --cat-busui: #C68B43;
+    --cat-batita: #3B7A69;
+    --cat-balita: #1B4332;
+
     /* Surface & Neutrals */
     --color-bg-page: #F2EFE7;
     --color-bg-card: #FFFFFF;
@@ -214,6 +220,35 @@ a:hover {
     color: var(--color-primary);
 }
 
+.portal-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-primary);
+    background: var(--color-primary);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.portal-btn-primary:hover {
+    background: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+    color: #FFFFFF;
+}
+
+.portal-btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
 .portal-menu-toggle {
     display: none;
     align-items: center;
@@ -383,7 +418,7 @@ a:hover {
 .nik-input {
     width: 100%;
     height: 50px;
-    padding: 0 42px 0 16px;
+    padding: 0 84px 0 16px;
     border: 1.5px solid var(--color-border);
     border-radius: var(--radius-control);
     background: var(--color-bg-card);
@@ -392,7 +427,7 @@ a:hover {
     font-variant-numeric: tabular-nums;
     font-size: 16.5px;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     outline: none;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -407,6 +442,37 @@ a:hover {
 .nik-input:focus {
     border-color: var(--color-border-focus);
     box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.1);
+}
+
+.nik-paste-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.nik-paste-btn:hover {
+    border-color: var(--color-primary);
+    background: var(--status-active-bg);
+    color: var(--color-primary);
+}
+
+.nik-paste-btn.is-hidden {
+    display: none;
 }
 
 .nik-clear {
@@ -714,6 +780,13 @@ a:hover {
     gap: 10px;
 }
 
+.result-actions-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
 /* Skeleton Loader */
 .skeleton-card {
     background: var(--color-bg-card);
@@ -786,6 +859,7 @@ a:hover {
 }
 
 .category-card {
+    position: relative;
     background: var(--color-bg-card);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
@@ -794,8 +868,84 @@ a:hover {
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 12px;
+    gap: 10px;
     box-shadow: var(--shadow-soft);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.category-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(27, 67, 50, 0.35);
+    box-shadow: 0 6px 18px -6px rgba(27, 67, 50, 0.14);
+}
+
+.category-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.category-card[data-cat="bumil"] .category-step-pill { background: rgba(192, 92, 70, 0.12); color: var(--cat-bumil); }
+.category-card[data-cat="busui"] .category-step-pill { background: rgba(198, 139, 67, 0.14); color: #9C661F; }
+.category-card[data-cat="batita"] .category-step-pill { background: rgba(59, 122, 105, 0.13); color: var(--cat-batita); }
+.category-card[data-cat="balita"] .category-step-pill { background: var(--status-active-bg); color: var(--cat-balita); }
+
+.category-timeline .category-card:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    right: -17px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-accent-ochre);
+    opacity: 0.78;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.category-share-wrap {
+    width: 100%;
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.category-share-bar {
+    width: 100%;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-subtle);
+    overflow: hidden;
+}
+
+.category-share-fill {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cat-bg-bumil { background-color: var(--cat-bumil); }
+.cat-bg-busui { background-color: var(--cat-busui); }
+.cat-bg-batita { background-color: var(--cat-batita); }
+.cat-bg-balita { background-color: var(--cat-balita); }
+
+.category-share-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
 }
 
 .category-img {
@@ -827,7 +977,131 @@ a:hover {
     color: var(--color-text-secondary);
 }
 
-/* Cakupan Table */
+/* Proporsi Komposisi & Cakupan Table */
+.proporsi-card {
+    margin-top: 24px;
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    padding: 20px 24px;
+    box-shadow: var(--shadow-soft);
+}
+
+.proporsi-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.proporsi-head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.proporsi-bar {
+    width: 100%;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-subtle);
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+}
+
+.proporsi-seg {
+    height: 100%;
+    min-width: 0;
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.proporsi-legend {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.proporsi-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--color-bg-page);
+}
+
+.proporsi-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.proporsi-legend-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    line-height: 1.25;
+}
+
+.proporsi-legend-val {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.cakupan-search-wrap {
+    position: relative;
+    min-width: 220px;
+    max-width: 300px;
+    width: 100%;
+}
+
+.cakupan-search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-secondary);
+    pointer-events: none;
+}
+
+.cakupan-search-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px 0 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg-page);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cakupan-search-input:focus {
+    border-color: var(--color-primary);
+    background: var(--color-bg-card);
+}
+
+.mini-proporsi-bar {
+    width: 96px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-subtle);
+    overflow: hidden;
+    display: inline-flex;
+    gap: 1px;
+    vertical-align: middle;
+}
+
 .cakupan-card {
     margin-top: 28px;
     background: var(--color-bg-card);
@@ -1035,6 +1309,14 @@ a:hover {
     }
 
     .category-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .category-timeline .category-card::after {
+        display: none;
+    }
+
+    .proporsi-legend {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

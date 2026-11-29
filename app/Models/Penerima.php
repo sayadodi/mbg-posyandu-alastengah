@@ -66,6 +66,37 @@ class Penerima extends Model
         return $this->hasMany(NilaiKolomDinamis::class, 'penerima_id');
     }
 
+    /**
+     * Hitung jumlah penerima per kode kategori (ter-scope ke dusun petugas atau seluruh dusun untuk Super Admin).
+     *
+     * @return array<string, int>
+     */
+    public static function categoryCountsFor(?User $user): array
+    {
+        $counts = ['bumil' => 0, 'busui' => 0, 'batita' => 0, 'balita' => 0];
+        if (! $user) {
+            return $counts;
+        }
+
+        $scopedDusunId = $user->isPetugasDusun() ? ($user->dusun_id ?? -1) : null;
+        $kodeById = KategoriPenerima::allCached()->pluck('kode', 'id');
+
+        $rows = self::query()
+            ->selectRaw('kategori_id, COUNT(*) as total')
+            ->when($scopedDusunId !== null, fn ($q) => $q->where('dusun_id', $scopedDusunId))
+            ->groupBy('kategori_id')
+            ->pluck('total', 'kategori_id');
+
+        foreach ($rows as $katId => $total) {
+            $kode = $kodeById[$katId] ?? null;
+            if ($kode !== null && array_key_exists($kode, $counts)) {
+                $counts[$kode] = (int) $total;
+            }
+        }
+
+        return $counts;
+    }
+
     public function nilaiUntukKolom(int $kolomId): ?string
     {
         return $this->nilaiKolomMap()[$kolomId] ?? null;
@@ -183,28 +214,25 @@ class Penerima extends Model
             $warnings[] = ['type' => 'danger', 'label' => 'NIK sama dengan pendamping'];
         }
 
-        $months = self::ageInMonths($this->tanggal_lahir);
-
         if (in_array($kode, ['bumil', 'busui'], true) && strtoupper((string) $this->jenis_kelamin) !== 'P') {
             $warnings[] = ['type' => 'danger', 'label' => 'Gender wajib P'];
         }
 
-        if ($months !== null && $months < 6) {
+        if ($this->tanggal_lahir && $this->tanggal_lahir->gt(now()->subMonths(6)->endOfDay())) {
             $warnings[] = ['type' => 'danger', 'label' => 'Usia < 6 bln'];
         }
 
         if ($kode === 'bumil') {
             if ($this->hpht && ($this->hpht->isFuture() || $this->hpht->lt(now()->subMonths(11)->startOfDay()))) {
-                $warnings[] = ['type' => 'danger', 'label' => 'HPHT > 11 bln'];
+                $warnings[] = ['type' => 'danger', 'label' => 'HPHT > 11 bln • Pindah ke Busui'];
             }
         } elseif ($kode === 'busui') {
             if (empty($this->nama_anak) || empty($this->nik_anak) || ! $this->tanggal_lahir_anak) {
                 $warnings[] = ['type' => 'warning', 'label' => 'Data Anak kosong'];
             }
             if ($this->tanggal_lahir_anak) {
-                $childMonths = self::ageInMonths($this->tanggal_lahir_anak);
-                if ($childMonths !== null && $childMonths > 24) {
-                    $warnings[] = ['type' => 'danger', 'label' => 'Anak > 24 bln (2 thn)'];
+                if ($this->tanggal_lahir_anak->lt(now()->subMonths(24)->startOfDay())) {
+                    $warnings[] = ['type' => 'danger', 'label' => 'Anak > 2 thn • Pindah ke Batita'];
                 }
                 if ($this->tanggal_lahir && $this->tanggal_lahir_anak->lte($this->tanggal_lahir)) {
                     $warnings[] = ['type' => 'danger', 'label' => 'Tgl lahir anak ≤ ibu'];
@@ -219,8 +247,10 @@ class Penerima extends Model
                     $warnings[] = ['type' => 'danger', 'label' => 'NIK Ibu ≠ Tgl Lahir Ibu'];
                 }
             }
-            if ($months !== null && $months >= 60) {
+            if ($this->tanggal_lahir && $this->tanggal_lahir->lte(now()->subMonths(60)->startOfDay())) {
                 $warnings[] = ['type' => 'danger', 'label' => 'Usia ≥ 60 bln (> 59 bln)'];
+            } elseif ($kode === 'batita' && $this->tanggal_lahir && $this->tanggal_lahir->lte(now()->subMonths(36)->startOfDay())) {
+                $warnings[] = ['type' => 'warning', 'label' => 'Usia ≥ 3 thn • Pindah ke Balita'];
             }
         }
 

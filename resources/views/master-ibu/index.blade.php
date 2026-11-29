@@ -6,6 +6,10 @@
     @php
         $user = auth()->user();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $petugasDusunNama = trim((string) ($user?->dusun?->nama ?? ''));
+        $petugasDusunLabel = \Illuminate\Support\Str::startsWith(mb_strtolower($petugasDusunNama), ['dusun ', 'posyandu '])
+            ? $petugasDusunNama
+            : 'Dusun ' . $petugasDusunNama;
     @endphp
 
     <div class="d-flex flex-wrap flex-stack mb-6 gap-3">
@@ -14,7 +18,7 @@
             <span class="text-muted fw-semibold fs-7">
                 Arsip permanen identitas ibu (NIK, Nama, Tanggal Lahir) untuk siklus berulang Bumil &rarr; Busui &rarr; Batita &rarr; Balita
                 @unless ($isSuperAdmin)
-                    &bull; <strong class="text-gray-800">Dusun {{ $user?->dusun?->nama }}</strong>
+                    &bull; <strong class="text-gray-800">{{ $petugasDusunLabel }}</strong>
                 @endunless
             </span>
         </div>
@@ -176,22 +180,20 @@
                                                 onclick='openEditIbu(@json($payload))'>
                                             <i class="bi bi-pencil fs-5"></i>
                                         </button>
-                                        @if ($isSuperAdmin)
-                                            @if ($deleteProtected)
-                                                <button type="button"
-                                                        class="btn btn-sm btn-icon btn-light text-muted"
-                                                        disabled
-                                                        title="Diproteksi: masih terhubung ke data penerima aktif">
-                                                    <i class="bi bi-lock fs-5"></i>
-                                                </button>
-                                            @else
-                                                <button type="button"
-                                                        class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
-                                                        title="{{ $isConnected && $nikMismatch ? 'Hapus (diizinkan karena NIK tidak sesuai)' : 'Hapus' }}"
-                                                        onclick='openDeleteIbu(@json(route("master-ibu.destroy", $ibu->id)), @json($ibu->nama))'>
-                                                    <i class="bi bi-trash fs-5"></i>
-                                                </button>
-                                            @endif
+                                        @if ($deleteProtected)
+                                            <button type="button"
+                                                    class="btn btn-sm btn-icon btn-light text-muted"
+                                                    disabled
+                                                    title="Diproteksi: masih terhubung ke data penerima aktif">
+                                                <i class="bi bi-lock fs-5"></i>
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                    class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
+                                                    title="{{ $isConnected && $nikMismatch ? 'Hapus (diizinkan karena NIK tidak sesuai)' : 'Hapus' }}"
+                                                    onclick='openDeleteIbu(@json(route("master-ibu.destroy", $ibu->id)), @json($ibu->nama))'>
+                                                <i class="bi bi-trash fs-5"></i>
+                                            </button>
                                         @endif
                                     </div>
                                 </td>
@@ -257,22 +259,20 @@
                                         onclick='openEditIbu(@json($payload))'>
                                     <i class="bi bi-pencil fs-5"></i>
                                 </button>
-                                @if ($isSuperAdmin)
-                                    @if ($deleteProtected)
-                                        <button type="button"
-                                                class="btn btn-sm btn-icon btn-light text-muted"
-                                                disabled
-                                                title="Diproteksi: masih terhubung ke data penerima aktif">
-                                            <i class="bi bi-lock fs-5"></i>
-                                        </button>
-                                    @else
-                                        <button type="button"
-                                                class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
-                                                title="{{ $isConnected && $nikMismatch ? 'Hapus (diizinkan karena NIK tidak sesuai)' : 'Hapus' }}"
-                                                onclick='openDeleteIbu(@json(route("master-ibu.destroy", $ibu->id)), @json($ibu->nama))'>
-                                            <i class="bi bi-trash fs-5"></i>
-                                        </button>
-                                    @endif
+                                @if ($deleteProtected)
+                                    <button type="button"
+                                            class="btn btn-sm btn-icon btn-light text-muted"
+                                            disabled
+                                            title="Diproteksi: masih terhubung ke data penerima aktif">
+                                        <i class="bi bi-lock fs-5"></i>
+                                    </button>
+                                @else
+                                    <button type="button"
+                                            class="btn btn-sm btn-icon btn-light-danger btn-active-danger"
+                                            title="{{ $isConnected && $nikMismatch ? 'Hapus (diizinkan karena NIK tidak sesuai)' : 'Hapus' }}"
+                                            onclick='openDeleteIbu(@json(route("master-ibu.destroy", $ibu->id)), @json($ibu->nama))'>
+                                        <i class="bi bi-trash fs-5"></i>
+                                    </button>
                                 @endif
                             </div>
                         </div>
@@ -382,6 +382,7 @@
                     <div>
                         <label class="form-label fw-semibold">Tanggal Lahir Ibu</label>
                         <input type="date" name="tanggal_lahir" id="ibu-tambah-tgl" max="{{ now()->format('Y-m-d') }}" onchange="validateIbuNikHint('ibu-tambah')" class="form-control">
+                        <div id="ibu-tambah-age-hint" class="fs-8 mt-1"></div>
                     </div>
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -433,6 +434,7 @@
                     <div>
                         <label class="form-label fw-semibold">Tanggal Lahir Ibu</label>
                         <input type="date" name="tanggal_lahir" id="ibu-edit-tgl" max="{{ now()->format('Y-m-d') }}" onchange="validateIbuNikHint('ibu-edit')" class="form-control">
+                        <div id="ibu-edit-age-hint" class="fs-8 mt-1"></div>
                     </div>
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -451,32 +453,30 @@
         </div>
     </div>
 
-    @if ($isSuperAdmin)
-        {{-- Modal Konfirmasi Hapus Master Ibu --}}
-        <div id="modal-ibu-hapus" class="mbg-modal-backdrop" onclick="if (event.target === this) closeIbuModal('modal-ibu-hapus')">
-            <div class="card mbg-modal-dialog mbg-modal-sm">
-                <div class="card-header">
-                    <h3 class="card-title fw-bold text-danger">Hapus Master Ibu</h3>
-                    <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeIbuModal('modal-ibu-hapus')">
-                        <i class="bi bi-x-lg fs-5"></i>
-                    </button>
-                </div>
-                <form id="form-ibu-hapus" method="POST" action="">
-                    @csrf
-                    @method('DELETE')
-                    <div class="card-body p-6">
-                        <p class="mb-0 text-gray-700 fw-semibold">
-                            Yakin ingin menghapus data Master Ibu <strong id="hapus-ibu-nama" class="text-gray-900"></strong>?
-                        </p>
-                    </div>
-                    <div class="card-footer d-flex justify-content-end gap-2 p-4">
-                        <button type="button" class="btn btn-light" onclick="closeIbuModal('modal-ibu-hapus')">Batal</button>
-                        <button type="submit" class="btn btn-danger">Ya, Hapus</button>
-                    </div>
-                </form>
+    {{-- Modal Konfirmasi Hapus Master Ibu --}}
+    <div id="modal-ibu-hapus" class="mbg-modal-backdrop" onclick="if (event.target === this) closeIbuModal('modal-ibu-hapus')">
+        <div class="card mbg-modal-dialog mbg-modal-sm">
+            <div class="card-header">
+                <h3 class="card-title fw-bold text-danger">Hapus Master Ibu</h3>
+                <button type="button" class="btn btn-sm btn-icon btn-light" onclick="closeIbuModal('modal-ibu-hapus')">
+                    <i class="bi bi-x-lg fs-5"></i>
+                </button>
             </div>
+            <form id="form-ibu-hapus" method="POST" action="">
+                @csrf
+                @method('DELETE')
+                <div class="card-body p-6">
+                    <p class="mb-0 text-gray-700 fw-semibold">
+                        Yakin ingin menghapus data Master Ibu <strong id="hapus-ibu-nama" class="text-gray-900"></strong>?
+                    </p>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2 p-4">
+                    <button type="button" class="btn btn-light" onclick="closeIbuModal('modal-ibu-hapus')">Batal</button>
+                    <button type="submit" class="btn btn-danger">Ya, Hapus</button>
+                </div>
+            </form>
         </div>
-    @endif
+    </div>
 
     {{-- Modal Konfirmasi Peringatan NIK Tidak Sesuai --}}
     <div id="modal-ibu-nik-warning" class="mbg-modal-backdrop" style="z-index: 10050;" onclick="if (event.target === this) closeIbuModal('modal-ibu-nik-warning')">
@@ -533,10 +533,45 @@
         const nikEl = document.getElementById(prefix + '-nik');
         const dobEl = document.getElementById(prefix + '-tgl');
         const hintEl = document.getElementById(prefix + '-nik-hint');
-        if (!hintEl) return;
+        const ageHintEl = document.getElementById(prefix + '-age-hint');
 
         const nikVal = nikEl ? nikEl.value : '';
+        if (nikVal.length === 16 && dobEl && !dobEl.value && window.mbgDateUtils) {
+            const parsed = window.mbgDateUtils.parseDobFromNik(nikVal, 'mother');
+            if (parsed) {
+                window.mbgDateUtils.setDateInputValue(dobEl, parsed.iso);
+            }
+        }
+
         const dobVal = dobEl ? dobEl.value : '';
+
+        if (ageHintEl) {
+            if (dobVal && /^\d{4}-\d{2}-\d{2}$/.test(dobVal)) {
+                const parts = dobVal.split('-').map(Number);
+                const dob = new Date(parts[0], parts[1] - 1, parts[2]);
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const age12YrCutoff = window.mbgDateUtils
+                    ? window.mbgDateUtils.subtractMonthsDate(today, 144)
+                    : new Date(today.getFullYear() - 12, today.getMonth(), today.getDate());
+                const label = window.mbgDateUtils
+                    ? window.mbgDateUtils.formatAgeLabel(dob, today, false)
+                    : Math.max(0, today.getFullYear() - dob.getFullYear()) + ' thn';
+
+                if (dob > age12YrCutoff) {
+                    ageHintEl.className = 'fs-8 mt-1 text-warning fw-semibold';
+                    ageHintEl.textContent = '⚠ Usia Ibu: ' + label + ' — Pastikan Tanggal Lahir Ibu sudah benar.';
+                } else {
+                    ageHintEl.className = 'fs-8 mt-1 text-success fw-semibold';
+                    ageHintEl.textContent = '✓ Usia Ibu: ' + label;
+                }
+            } else {
+                ageHintEl.textContent = '';
+            }
+        }
+
+        if (!hintEl) return;
+
         if (nikVal.length !== 16) {
             hintEl.textContent = '';
             return;

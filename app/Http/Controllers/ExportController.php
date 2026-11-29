@@ -34,11 +34,57 @@ class ExportController extends Controller
         $selectedDusunId = $scopedDusunId
             ?? ($request->filled('dusun_id') ? (int) $request->query('dusun_id') : $dusunList->first()?->id);
 
-        $totalFiltered = $selectedDusunId
-            ? $this->baseQuery($request, $selectedDusunId)->count()
-            : 0;
+        $totalFiltered = 0;
+        $dangerCount = 0;
+        $warningCount = 0;
+        $dangerByCategory = [];
 
-        return view('export.index', compact('dusunList', 'kategoriList', 'totalFiltered', 'selectedDusunId'));
+        if ($selectedDusunId) {
+            $kategoriById = $kategoriList->keyBy('id');
+            $cursor = $this->baseQuery($request, $selectedDusunId)
+                ->select([
+                    'id', 'kategori_id', 'nik', 'tanggal_lahir', 'jenis_kelamin', 'hpht',
+                    'nama_anak', 'nik_anak', 'tanggal_lahir_anak',
+                    'nama_ibu', 'nik_ibu', 'tanggal_lahir_ibu',
+                ])
+                ->cursor();
+
+            foreach ($cursor as $item) {
+                $totalFiltered++;
+                $kat = $kategoriById->get($item->kategori_id);
+                if (! $kat) {
+                    continue;
+                }
+                $severity = $item->validationSeverity($kat->kode);
+                if ($severity === 'danger') {
+                    $dangerCount++;
+                    if (! isset($dangerByCategory[$kat->kode])) {
+                        $dangerByCategory[$kat->kode] = [
+                            'kode' => $kat->kode,
+                            'nama' => $kat->nama,
+                            'count' => 0,
+                        ];
+                    }
+                    $dangerByCategory[$kat->kode]['count']++;
+                } elseif ($severity === 'warning') {
+                    $warningCount++;
+                }
+            }
+        }
+
+        $validationSummary = [
+            'danger' => $dangerCount,
+            'warning' => $warningCount,
+            'danger_by_category' => array_values($dangerByCategory),
+        ];
+
+        return view('export.index', compact(
+            'dusunList',
+            'kategoriList',
+            'totalFiltered',
+            'selectedDusunId',
+            'validationSummary'
+        ));
     }
 
     public function excel(Request $request)
@@ -255,8 +301,7 @@ class ExportController extends Controller
         $zip->close();
         @unlink($xmlTmpPath);
 
-        $dusunSlug = Str::slug($dusunNama);
-        $filename = "template-penerima-manfaat-posyandu-{$dusunSlug}-" . now()->format('Ymd-His') . '.xlsx';
+        $filename = $this->buildExportFilename($dusunNama, 'xlsx');
 
         return response()->download($tempOut, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -322,8 +367,7 @@ class ExportController extends Controller
 
         $spreadsheet->setActiveSheetIndex(0);
 
-        $dusunSlug = Str::slug($dusunNama);
-        $filename = "laporan-mbg-{$dusunSlug}-" . now()->format('Ymd-His') . '.xlsx';
+        $filename = $this->buildExportFilename($dusunNama, 'xlsx');
         $writer = new Xlsx($spreadsheet);
 
         return response()->streamDownload(function () use ($writer, $spreadsheet) {
@@ -352,11 +396,13 @@ class ExportController extends Controller
         $jk = $request->query('jenis_kelamin');
         @set_time_limit(120);
 
+        $hphtKolomIds = KolomDinamis::whereRaw('LOWER(nama_kolom) = ?', ['hpht'])->pluck('id');
         $categories = $kategoriId
             ? KategoriPenerima::where('id', $kategoriId)->get()
-            : KategoriPenerima::orderBy('id')->get();
+            : KategoriPenerima::allCached();
 
-        $allRows = Penerima::with(['dusun', 'nilaiKolom'])
+        $allRows = Penerima::query()
+            ->when($hphtKolomIds->isNotEmpty(), fn ($q) => $q->with(['nilaiKolom' => fn ($nq) => $nq->whereIn('kolom_id', $hphtKolomIds)]))
             ->where('dusun_id', $dusunId)
             ->when($kategoriId, fn ($q) => $q->where('kategori_id', $kategoriId))
             ->when(in_array($jk, ['L', 'P'], true), fn ($q) => $q->where('jenis_kelamin', $jk))
@@ -369,10 +415,45 @@ class ExportController extends Controller
         $grandTotal = $allRows->count();
 
         foreach ($categories as $kategori) {
+            $subKategoriLabel = match ($kategori->kode) {
+                'bumil' => 'POS - Ibu Hamil',
+                'busui' => 'POS - Ibu Menyusui',
+                default => 'POS - Balita',
+            };
+
+            $mappedRows = $rowsByCategory->get($kategori->id, collect())->map(function (Penerima $row) use ($kategori, $hphtKolomIds, $subKategoriLabel) {
+                $hphtDate = $row->hpht;
+                if ($kategori->kode === 'bumil' && ! $hphtDate && $hphtKolomIds->isNotEmpty() && $row->relationLoaded('nilaiKolom')) {
+                    $rawHpht = $row->nilaiKolom->first()?->nilai;
+                    if ($rawHpht) {
+                        try {
+                            $hphtDate = Carbon::parse($rawHpht);
+                        } catch (\Throwable) {
+                            $hphtDate = null;
+                        }
+                    }
+                }
+
+                return [
+                    'nama_lengkap' => mb_strtoupper((string) $row->nama),
+                    'tanggal_lahir' => $row->tanggal_lahir?->format('d/m/Y') ?? '-',
+                    'gender' => (string) $row->jenis_kelamin,
+                    'identity_code' => (string) $row->nik,
+                    'kategori' => 'POS',
+                    'sub_kategori' => $subKategoriLabel,
+                    'hpht' => $hphtDate?->format('d/m/Y') ?? '-',
+                    'nama_anak' => $row->nama_anak ? mb_strtoupper((string) $row->nama_anak) : '-',
+                    'nik_anak' => $row->nik_anak ?: '-',
+                    'tanggal_lahir_anak' => $row->tanggal_lahir_anak?->format('d/m/Y') ?? '-',
+                    'nama_ibu' => $row->nama_ibu ? mb_strtoupper((string) $row->nama_ibu) : '-',
+                    'nik_ibu' => $row->nik_ibu ?: '-',
+                ];
+            });
+
             $sections[] = [
                 'kategori' => $kategori,
-                'kolomList' => $kategori->kolomAktif(),
-                'rows' => $rowsByCategory->get($kategori->id, collect()),
+                'subKategoriLabel' => $subKategoriLabel,
+                'rows' => $mappedRows,
             ];
         }
 
@@ -380,10 +461,26 @@ class ExportController extends Controller
             'sections' => $sections,
             'dusunNama' => $dusunNama,
             'grandTotal' => $grandTotal,
-            'tanggalCetak' => now()->translatedFormat('d F Y, H:i'),
+            'tanggalCetak' => now()->locale('id')->translatedFormat('d F Y, H:i'),
         ])->setPaper('a4', 'landscape');
 
-        return $pdf->download('laporan-mbg-' . now()->format('Ymd-His') . '.pdf');
+        return $pdf->download($this->buildExportFilename($dusunNama, 'pdf'));
+    }
+
+    private function buildExportFilename(string $dusunNama, string $extension): string
+    {
+        $cleanDusun = trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[\\\\\/:*?"<>|%]+/', ' ', Str::ascii($dusunNama))));
+        if ($cleanDusun === '') {
+            $cleanDusun = 'Posyandu';
+        }
+
+        $dusunLabel = Str::startsWith(mb_strtolower($cleanDusun), ['dusun ', 'posyandu '])
+            ? $cleanDusun
+            : 'Dusun ' . $cleanDusun;
+
+        $tanggalIndo = now()->locale('id')->translatedFormat('d F Y');
+
+        return "Laporan Penerima MBG Posyandu Desa Alastengah - {$dusunLabel} - {$tanggalIndo}.{$extension}";
     }
 
     private function resolveScopedDusunId(Request $request): ?int

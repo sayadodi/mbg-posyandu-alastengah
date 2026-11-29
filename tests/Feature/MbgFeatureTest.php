@@ -278,15 +278,24 @@ class MbgFeatureTest extends TestCase
         $this->actingAs($this->admin)->get('/export/excel?format=laporan')->assertRedirect('/export')->assertSessionHas('error');
         $this->actingAs($this->admin)->get('/export/pdf')->assertRedirect('/export')->assertSessionHas('error');
 
+        $tanggalIndo = now()->locale('id')->translatedFormat('d F Y');
+        $expectedBaseName = "Laporan Penerima MBG Posyandu Desa Alastengah - Dusun {$dusun->nama} - {$tanggalIndo}";
+
         $excelResponse = $this->actingAs($this->admin)->get('/export/excel?dusun_id=' . $dusun->id);
         $excelResponse->assertStatus(200);
         $this->assertStringContainsString(
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             (string) $excelResponse->headers->get('content-type')
         );
+        $excelDisposition = (string) $excelResponse->headers->get('content-disposition');
+        $this->assertStringContainsString("{$expectedBaseName}.xlsx", $excelDisposition);
+        $this->assertStringNotContainsString('template', strtolower($excelDisposition));
 
         $laporanResponse = $this->actingAs($this->admin)->get('/export/excel?format=laporan&dusun_id=' . $dusun->id);
         $laporanResponse->assertStatus(200);
+        $laporanDisposition = (string) $laporanResponse->headers->get('content-disposition');
+        $this->assertStringContainsString("{$expectedBaseName}.xlsx", $laporanDisposition);
+        $this->assertStringNotContainsString('template', strtolower($laporanDisposition));
 
         $pdfResponse = $this->actingAs($this->admin)->get('/export/pdf?dusun_id=' . $dusun->id);
         $pdfResponse->assertStatus(200);
@@ -294,6 +303,62 @@ class MbgFeatureTest extends TestCase
             'application/pdf',
             (string) $pdfResponse->headers->get('content-type')
         );
+        $pdfDisposition = (string) $pdfResponse->headers->get('content-disposition');
+        $this->assertStringContainsString("{$expectedBaseName}.pdf", $pdfDisposition);
+        $this->assertStringNotContainsString('template', strtolower($pdfDisposition));
+
+        // Pastikan HTML template PDF mengikuti struktur kolom template Excel utama (template-04)
+        $pdfHtml = view('export.pdf', [
+            'sections' => [
+                [
+                    'kategori' => KategoriPenerima::where('kode', 'busui')->firstOrFail(),
+                    'subKategoriLabel' => 'POS - Ibu Menyusui',
+                    'rows' => collect([[
+                        'nama_lengkap' => 'CONTOH IBU MENYUSUI',
+                        'tanggal_lahir' => '10/05/1995',
+                        'gender' => 'P',
+                        'identity_code' => '9999015005950001',
+                        'kategori' => 'POS',
+                        'sub_kategori' => 'POS - Ibu Menyusui',
+                        'hpht' => '-',
+                        'nama_anak' => 'CONTOH ANAK',
+                        'nik_anak' => '9999011001260002',
+                        'tanggal_lahir_anak' => '10/01/2026',
+                        'nama_ibu' => '-',
+                        'nik_ibu' => '-',
+                    ]]),
+                ],
+                [
+                    'kategori' => KategoriPenerima::where('kode', 'balita')->firstOrFail(),
+                    'subKategoriLabel' => 'POS - Balita',
+                    'rows' => collect([[
+                        'nama_lengkap' => 'CONTOH BALITA',
+                        'tanggal_lahir' => '15/06/2023',
+                        'gender' => 'L',
+                        'identity_code' => '9999011506230003',
+                        'kategori' => 'POS',
+                        'sub_kategori' => 'POS - Balita',
+                        'hpht' => '-',
+                        'nama_anak' => '-',
+                        'nik_anak' => '-',
+                        'tanggal_lahir_anak' => '-',
+                        'nama_ibu' => 'CONTOH IBU BALITA',
+                        'nik_ibu' => '9999015505930004',
+                    ]]),
+                ],
+            ],
+            'dusunNama' => $dusun->nama,
+            'grandTotal' => 2,
+            'tanggalCetak' => now()->locale('id')->translatedFormat('d F Y, H:i'),
+        ])->render();
+        $this->assertStringContainsString('POS - Ibu Menyusui', $pdfHtml);
+        $this->assertStringContainsString('Nama Anak', $pdfHtml);
+        $this->assertStringContainsString('NIK Anak', $pdfHtml);
+        $this->assertStringContainsString('Tgl Lahir Anak', $pdfHtml);
+        $this->assertStringContainsString('POS - Balita', $pdfHtml);
+        $this->assertStringContainsString('Nama Ibu', $pdfHtml);
+        $this->assertStringContainsString('NIK Ibu', $pdfHtml);
+        $this->assertStringNotContainsString('tanggal_lahir_ibu', $pdfHtml);
     }
 
     public function test_petugas_dusun_access_is_scoped_and_restricted(): void
@@ -354,7 +419,59 @@ class MbgFeatureTest extends TestCase
         $this->assertSame('Anak Krajan Diedit Petugas', $milikKrajan->nama);
         $this->assertSame($krajan->id, $milikKrajan->dusun_id);
 
-        // Petugas tidak boleh edit data dusun lain, hapus, kelola dusun, kolom dinamis, atau pengaturan/ubah password
+        // Petugas BOLEH hapus data di dusun miliknya sendiri
+        $this->actingAs($petugasKrajan)
+            ->delete("/penerima/balita/{$milikKrajan->id}")
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('penerima', ['id' => $milikKrajan->id]);
+
+        // Petugas BOLEH download template & import Excel untuk dusunnya sendiri,
+        // namun dusun_id dipaksa ke dusunnya dan NIK milik dusun lain tidak boleh ditimpa
+        $this->actingAs($petugasKrajan)->get('/penerima/balita/template')->assertStatus(200);
+
+        $petugasSheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $petugasSheet->getActiveSheet();
+        $sheet->setTitle('Balita');
+        $sheet->fromArray(['No', 'NISN/NIK', 'Nama Penerima', 'Tanggal Lahir', 'Jenis Kelamin ID', 'Kolom Ilegal'], null, 'A1');
+        $sheet->fromArray([1, '3513121506230099', 'Anak Import Petugas', '2023-06-15', 'L', 'X'], null, 'A2');
+        $sheet->fromArray([2, $penerimaLain->nik, 'Coba Timpa Dusun Lain', '2023-02-01', 'L', 'Y'], null, 'A3');
+
+        $tmpImport = tempnam(sys_get_temp_dir(), 'mbg_ptg_') . '.xlsx';
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($petugasSheet))->save($tmpImport);
+
+        $petugasUpload = new \Illuminate\Http\UploadedFile(
+            $tmpImport,
+            'petugas.xlsx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            null,
+            true
+        );
+
+        $this->actingAs($petugasKrajan)
+            ->post('/penerima/balita/import', [
+                'dusun_id' => $dusunLain->id,
+                'skip_missing_kolom' => '1',
+                'auto_create_kolom' => '1',
+                'file' => $petugasUpload,
+            ])
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        @unlink($tmpImport);
+
+        $this->assertDatabaseHas('penerima', [
+            'nik' => '3513121506230099',
+            'dusun_id' => $krajan->id,
+        ]);
+        // Data dusun lain tidak tertimpa/berpindah dusun dan kolom dinamis global tidak ikut dibuat
+        $penerimaLain->refresh();
+        $this->assertSame($dusunLain->id, $penerimaLain->dusun_id);
+        $this->assertSame('Anak Dusun Karangsari', $penerimaLain->nama);
+        $this->assertDatabaseMissing('kolom_dinamis', ['nama_kolom' => 'Kolom Ilegal']);
+
+        // Petugas tidak boleh edit/hapus data dusun lain, kelola dusun, kolom dinamis, atau pengaturan/ubah password
         $this->actingAs($petugasKrajan)
             ->put("/penerima/balita/{$penerimaLain->id}", [
                 'dusun_id' => $krajan->id,
@@ -417,21 +534,49 @@ class MbgFeatureTest extends TestCase
 
     public function test_super_admin_can_bulk_delete_selected_and_all_penerima(): void
     {
-        $balitaIds = Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'balita'))
+        $balitaKategori = KategoriPenerima::where('kode', 'balita')->firstOrFail();
+        $dusunLain = Dusun::create(['nama' => 'Dusun Sebelah', 'keterangan' => 'Uji isolasi bulk delete']);
+        $balitaDusunLain = Penerima::create([
+            'dusun_id' => $dusunLain->id,
+            'kategori_id' => $balitaKategori->id,
+            'nik' => '3513121404230077',
+            'nama' => 'Balita Dusun Sebelah',
+            'tanggal_lahir' => '2023-04-14',
+            'jenis_kelamin' => 'L',
+        ]);
+
+        $balitaIds = Penerima::where('kategori_id', $balitaKategori->id)
+            ->where('dusun_id', Dusun::where('nama', 'Krajan')->value('id'))
             ->orderBy('id')
             ->pluck('id');
 
         $this->assertGreaterThan(3, $balitaIds->count());
 
         $petugas = User::where('email', 'krajan@posyandu.id')->firstOrFail();
+
+        // Petugas tidak dapat menghapus data dusun lain meski ID dusun lain ikut dikirim
         $this->actingAs($petugas)
             ->delete('/penerima/balita', [
                 'mode' => 'selected',
-                'ids' => [$balitaIds[0]],
+                'ids' => [$balitaDusunLain->id],
             ])
-            ->assertStatus(403);
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('penerima', ['id' => $balitaDusunLain->id]);
 
-        $selectedIds = [$balitaIds[0], $balitaIds[1]];
+        // Petugas BOLEH hapus massal terpilih pada dusunnya sendiri, data dusun lain tetap aman
+        $this->actingAs($petugas)
+            ->delete('/penerima/balita', [
+                'mode' => 'selected',
+                'ids' => [$balitaIds[0], $balitaDusunLain->id],
+            ])
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('penerima', ['id' => $balitaIds[0]]);
+        $this->assertDatabaseHas('penerima', ['id' => $balitaDusunLain->id]);
+
+        // Super Admin hapus terpilih
+        $selectedIds = [$balitaIds[1], $balitaIds[2]];
         $this->actingAs($this->admin)
             ->delete('/penerima/balita', [
                 'mode' => 'selected',
@@ -443,9 +588,21 @@ class MbgFeatureTest extends TestCase
         foreach ($selectedIds as $deletedId) {
             $this->assertDatabaseMissing('penerima', ['id' => $deletedId]);
         }
-        $this->assertDatabaseHas('penerima', ['id' => $balitaIds[2]]);
+        $this->assertDatabaseHas('penerima', ['id' => $balitaIds[3]]);
 
-        // Tanpa verifikasi HAPUS, hapus semua ditolak
+        // Petugas hapus semua hanya menghapus dusun miliknya meski dusun_id lain dikirim
+        $this->actingAs($petugas)
+            ->delete('/penerima/balita', [
+                'mode' => 'all',
+                'dusun_id' => $dusunLain->id,
+                'confirm_text' => 'HAPUS',
+            ])
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('penerima', ['id' => $balitaIds[3]]);
+        $this->assertDatabaseHas('penerima', ['id' => $balitaDusunLain->id]);
+
+        // Tanpa verifikasi HAPUS, hapus semua oleh Super Admin ditolak
         $this->actingAs($this->admin)
             ->delete('/penerima/balita', [
                 'mode' => 'all',
@@ -454,7 +611,7 @@ class MbgFeatureTest extends TestCase
             ->assertRedirect('/penerima/balita')
             ->assertSessionHas('error');
 
-        $this->assertGreaterThan(0, Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'balita'))->count());
+        $this->assertGreaterThan(0, Penerima::where('kategori_id', $balitaKategori->id)->count());
 
         $this->actingAs($this->admin)
             ->delete('/penerima/balita', [
@@ -464,15 +621,13 @@ class MbgFeatureTest extends TestCase
             ->assertRedirect('/penerima/balita')
             ->assertSessionHas('success');
 
-        $remainingBalita = Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'balita'))->count();
+        $remainingBalita = Penerima::where('kategori_id', $balitaKategori->id)->count();
         $this->assertSame(0, $remainingBalita);
         // Kategori lain tetap aman
         $this->assertGreaterThan(0, Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'bumil'))->count());
 
-        // Import dan template Excel hanya untuk Super Admin
-        $this->actingAs($petugas)->get('/penerima/balita/template')->assertStatus(403);
-        $this->actingAs($petugas)->post('/penerima/balita/import', [])->assertStatus(403);
-
+        // Template Excel bisa diunduh oleh Petugas Dusun dan Super Admin
+        $this->actingAs($petugas)->get('/penerima/balita/template')->assertStatus(200);
         $this->actingAs($this->admin)
             ->get('/penerima/balita/template')
             ->assertStatus(200);
@@ -621,6 +776,38 @@ class MbgFeatureTest extends TestCase
         $this->actingAs($this->admin)
             ->patch("/penerima/balita/{$batita->id}/pindah", ['target_kode' => 'batita'])
             ->assertStatus(422);
+
+        // Busui dengan anak >= 3 tahun BOLEH langsung pindah 1-klik ke Balita
+        $busuiKategori = KategoriPenerima::where('kode', 'busui')->firstOrFail();
+        $anak3ThnDob = now()->subMonths(40)->format('Y-m-d');
+        $anak3ThnSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($anak3ThnDob), 'P');
+        $anak3ThnNik = "351312{$anak3ThnSeg}0088";
+        $busuiDirect = Penerima::create([
+            'dusun_id' => $bumil->dusun_id,
+            'kategori_id' => $busuiKategori->id,
+            'nik' => '3513125505940077',
+            'nama' => 'IBU LANGSUNG BALITA',
+            'tanggal_lahir' => '1994-05-15',
+            'jenis_kelamin' => 'P',
+            'nama_anak' => 'ANAK LANGSUNG BALITA',
+            'nik_anak' => $anak3ThnNik,
+            'tanggal_lahir_anak' => $anak3ThnDob,
+        ]);
+
+        $this->actingAs($petugas)
+            ->patch("/penerima/busui/{$busuiDirect->id}/pindah", [
+                'target_kode' => 'balita',
+                'jenis_kelamin_anak' => 'P',
+            ])
+            ->assertRedirect('/penerima/busui')
+            ->assertSessionHas('success')
+            ->assertSessionMissing('warning');
+
+        $busuiDirect->refresh();
+        $this->assertSame('balita', $busuiDirect->kategori->kode);
+        $this->assertSame($anak3ThnNik, $busuiDirect->nik);
+        $this->assertSame('ANAK LANGSUNG BALITA', $busuiDirect->nama);
+        $this->assertSame('IBU LANGSUNG BALITA', $busuiDirect->nama_ibu);
     }
 
     public function test_template04_export_and_import_with_companion_fields(): void
@@ -751,7 +938,7 @@ class MbgFeatureTest extends TestCase
             ->assertSessionHas('warning');
         $this->assertDatabaseHas('penerima', ['id' => $savedMismatch->id, 'nik' => '3513128801230001']);
 
-        // 2. Balita usia >= 60 bulan (> 59 bulan) -> ditolak
+        // 2. Balita usia >= 60 bulan (> 59 bulan, telat entry) -> TETAP tersimpan dengan peringatan merah
         $oldBalitaDob = now()->subMonths(62)->format('Y-m-d');
         $oldBalitaSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($oldBalitaDob), 'L');
         $this->actingAs($this->admin)
@@ -762,22 +949,37 @@ class MbgFeatureTest extends TestCase
                 'tanggal_lahir' => $oldBalitaDob,
                 'jenis_kelamin' => 'L',
             ])
-            ->assertSessionHasErrors('tanggal_lahir');
+            ->assertRedirect('/penerima/balita')
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
 
-        // 3. Batita mengikuti standar template Balita: usia >= 60 bulan (> 59 bulan) -> ditolak
-        $oldBatitaDob = now()->subMonths(62)->format('Y-m-d');
-        $oldBatitaSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($oldBatitaDob), 'L');
+        $savedOldBalita = Penerima::where('nik', "351312{$oldBalitaSeg}0001")->firstOrFail();
+        $this->assertSame('danger', $savedOldBalita->validationSeverity('balita'));
+
+        // 3. Batita usia >= 36 bulan (seharusnya di Balita) -> TETAP tersimpan dengan peringatan pindah ke Balita (kuning)
+        $batitaReadyBalitaDob = now()->subMonths(40)->format('Y-m-d');
+        $batitaReadyBalitaSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($batitaReadyBalitaDob), 'L');
+        $ibuBatitaDob = '1994-03-10';
+        $ibuBatitaSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($ibuBatitaDob), 'P');
         $this->actingAs($this->admin)
             ->post('/penerima/batita', [
                 'dusun_id' => $dusun->id,
-                'nik' => "351312{$oldBatitaSeg}0002",
-                'nama' => 'Batita Lewat Batas',
-                'tanggal_lahir' => $oldBatitaDob,
+                'nik' => "351312{$batitaReadyBalitaSeg}0002",
+                'nama' => 'Batita Siap Balita',
+                'tanggal_lahir' => $batitaReadyBalitaDob,
                 'jenis_kelamin' => 'L',
+                'nama_ibu' => 'Ibu Batita',
+                'nik_ibu' => "351312{$ibuBatitaSeg}0002",
+                'tanggal_lahir_ibu' => $ibuBatitaDob,
             ])
-            ->assertSessionHasErrors('tanggal_lahir');
+            ->assertRedirect('/penerima/batita')
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
 
-        // 4. Busui dengan anak pendamping usia > 24 bulan -> ditolak
+        $savedBatita = Penerima::where('nik', "351312{$batitaReadyBalitaSeg}0002")->firstOrFail();
+        $this->assertSame('warning', $savedBatita->validationSeverity('batita'));
+
+        // 4. Busui dengan anak pendamping usia > 24 bulan (telat entry) -> TETAP tersimpan dengan peringatan pindah ke Batita (merah)
         $busuiDob = '1995-05-10';
         $busuiSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($busuiDob), 'P');
         $this->actingAs($this->admin)
@@ -791,7 +993,60 @@ class MbgFeatureTest extends TestCase
                 'nik_anak' => '3513121001200001',
                 'tanggal_lahir_anak' => now()->subMonths(30)->format('Y-m-d'),
             ])
+            ->assertRedirect('/penerima/busui')
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        $savedOldBusui = Penerima::where('nik', "351312{$busuiSeg}0003")->firstOrFail();
+        $this->assertSame('danger', $savedOldBusui->validationSeverity('busui'));
+
+        // 4b. Busui dengan tanggal lahir anak <= tanggal lahir ibu (tertukar) -> tetap ditolak
+        $this->actingAs($this->admin)
+            ->post('/penerima/busui', [
+                'dusun_id' => $dusun->id,
+                'nik' => "351312{$busuiSeg}0004",
+                'nama' => 'Busui Tanggal Tertukar',
+                'tanggal_lahir' => '2025-05-10',
+                'jenis_kelamin' => 'P',
+                'nama_anak' => 'Anak Tertukar',
+                'nik_anak' => '3513121001200002',
+                'tanggal_lahir_anak' => '2024-11-05',
+            ])
             ->assertSessionHasErrors('tanggal_lahir_anak');
+
+        // 4c. Bumil dengan HPHT > 11 bulan -> TETAP tersimpan dengan peringatan pindah ke Ibu Menyusui
+        $bumilDob = '1996-08-12';
+        $bumilSeg = Penerima::expectedDobSegmentFrom(\Carbon\Carbon::parse($bumilDob), 'P');
+        $this->actingAs($this->admin)
+            ->post('/penerima/bumil', [
+                'dusun_id' => $dusun->id,
+                'nik' => "351312{$bumilSeg}0005",
+                'nama' => 'Bumil Hpht Lama',
+                'tanggal_lahir' => $bumilDob,
+                'jenis_kelamin' => 'P',
+                'hpht' => now()->subMonths(13)->format('Y-m-d'),
+            ])
+            ->assertRedirect('/penerima/bumil')
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning');
+
+        $savedOldBumil = Penerima::where('nik', "351312{$bumilSeg}0005")->firstOrFail();
+        $this->assertSame('danger', $savedOldBumil->validationSeverity('bumil'));
+
+        // 4d. Dashboard menampilkan panel Perlu Tindak Lanjut & halaman Export menampilkan ringkasan status Merah
+        $this->actingAs($this->admin)
+            ->get('/dashboard')
+            ->assertStatus(200)
+            ->assertSee('Perlu Tindak Lanjut')
+            ->assertSee('Ibu Hamil — HPHT')
+            ->assertSee('Ibu Menyusui — Anak')
+            ->assertSee('Batita — Usia')
+            ->assertSee('Balita — Usia');
+
+        $this->actingAs($this->admin)
+            ->get('/export?dusun_id=' . $dusun->id)
+            ->assertStatus(200)
+            ->assertSee('berstatus Merah');
 
         // 5. Filter status validasi (bermasalah / merah vs valid) berjalan
         $this->actingAs($this->admin)
@@ -973,7 +1228,8 @@ class MbgFeatureTest extends TestCase
             ->assertSee('BIMA PRATAMA')
             ->assertSee('Ibu dari 1 anak');
 
-        // 4. Petugas Dusun tidak boleh edit Master Ibu milik dusun lain, dan tidak boleh hapus Master Ibu
+        // 4. Petugas Dusun tidak boleh edit atau hapus Master Ibu milik dusun lain,
+        // tetapi BOLEH hapus Master Ibu arsip milik dusunnya sendiri
         $this->actingAs($petugas)
             ->put("/master-ibu/{$ibuLain->id}", [
                 'dusun_id' => $dusun->id,
@@ -986,6 +1242,18 @@ class MbgFeatureTest extends TestCase
         $this->actingAs($petugas)
             ->delete("/master-ibu/{$ibuLain->id}")
             ->assertStatus(403);
+
+        $ibuKrajanArsip = MasterIbu::create([
+            'dusun_id' => $dusun->id,
+            'nik' => '3513125203940088',
+            'nama' => 'IBU ARSIP KRAJAN',
+            'tanggal_lahir' => '1994-03-12',
+        ]);
+        $this->actingAs($petugas)
+            ->delete("/master-ibu/{$ibuKrajanArsip->id}")
+            ->assertRedirect('/master-ibu')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('master_ibu', ['id' => $ibuKrajanArsip->id]);
 
         // 5. Super Admin bisa edit Master Ibu
         $this->actingAs($this->admin)

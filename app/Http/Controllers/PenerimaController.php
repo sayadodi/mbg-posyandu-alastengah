@@ -152,9 +152,12 @@ class PenerimaController extends Controller
             ->route('penerima.index', ['kategori' => $kategori])
             ->with('success', "Data {$kategoriModel->nama} berhasil ditambahkan.");
 
-        $nikWarnings = $this->collectNikMismatchWarnings($validated);
-        if (! empty($nikWarnings)) {
-            $redirect->with('warning', 'Peringatan NIK: ' . implode(' ', $nikWarnings));
+        $saveWarnings = array_merge(
+            $this->collectCategoryAgeWarnings($kategoriModel, $validated),
+            $this->collectNikMismatchWarnings($validated)
+        );
+        if (! empty($saveWarnings)) {
+            $redirect->with('warning', 'Peringatan Data: ' . implode(' ', $saveWarnings));
         }
 
         return $redirect;
@@ -210,9 +213,12 @@ class PenerimaController extends Controller
             ->route('penerima.index', ['kategori' => $kategori])
             ->with('success', "Data {$penerima->nama} berhasil diperbarui.");
 
-        $nikWarnings = $this->collectNikMismatchWarnings($validated);
-        if (! empty($nikWarnings)) {
-            $redirect->with('warning', 'Peringatan NIK: ' . implode(' ', $nikWarnings));
+        $saveWarnings = array_merge(
+            $this->collectCategoryAgeWarnings($kategoriModel, $validated),
+            $this->collectNikMismatchWarnings($validated)
+        );
+        if (! empty($saveWarnings)) {
+            $redirect->with('warning', 'Peringatan Data: ' . implode(' ', $saveWarnings));
         }
 
         return $redirect;
@@ -234,18 +240,23 @@ class PenerimaController extends Controller
         }
 
         $allowedTransitions = [
-            'bumil' => 'busui',
-            'busui' => 'batita',
-            'batita' => 'balita',
+            'bumil' => ['busui'],
+            'busui' => ['batita', 'balita'],
+            'batita' => ['balita'],
         ];
 
         $sourceKategori = KategoriPenerima::where('kode', $kategori)->firstOrFail();
         abort_unless($penerima->kategori_id === $sourceKategori->id, 404);
         abort_unless(isset($allowedTransitions[$sourceKategori->kode]), 422, 'Kategori ini tidak dapat dipindahkan.');
 
-        $targetKode = $allowedTransitions[$sourceKategori->kode];
-        if ($request->filled('target_kode') && $request->input('target_kode') !== $targetKode) {
-            abort(422, 'Perpindahan kategori tujuan tidak diizinkan.');
+        $allowedTargets = $allowedTransitions[$sourceKategori->kode];
+        $targetKode = $allowedTargets[0];
+        if ($request->filled('target_kode')) {
+            $requestedTarget = (string) $request->input('target_kode');
+            if (! in_array($requestedTarget, $allowedTargets, true)) {
+                abort(422, 'Perpindahan kategori tujuan tidak diizinkan.');
+            }
+            $targetKode = $requestedTarget;
         }
 
         $targetKategori = KategoriPenerima::where('kode', $targetKode)->firstOrFail();
@@ -264,7 +275,7 @@ class PenerimaController extends Controller
                 'tanggal_lahir_anak.before_or_equal' => 'Tanggal lahir anak tidak boleh di masa depan.',
                 'lila_anak.numeric' => 'LILA anak harus berupa angka.',
             ]);
-            $moveValidator->after(function ($validator) use ($request, $penerima) {
+            $moveValidator->after(function ($validator) use ($request, $penerima, &$moveWarnings) {
                 $nikAnak = (string) $request->input('nik_anak', '');
                 if ($nikAnak !== '' && $nikAnak === (string) $penerima->nik) {
                     $validator->errors()->add('nik_anak', 'NIK anak pendamping tidak boleh sama dengan NIK ibu.');
@@ -272,11 +283,10 @@ class PenerimaController extends Controller
                 if ($request->filled('tanggal_lahir_anak')) {
                     try {
                         $childDob = Carbon::parse($request->input('tanggal_lahir_anak'));
-                        if ($childDob->lt(now()->subMonths(24)->startOfDay())) {
-                            $validator->errors()->add('tanggal_lahir_anak', 'Usia anak pendamping Ibu Menyusui maksimal 24 bulan (2 tahun).');
-                        }
                         if ($penerima->tanggal_lahir && $childDob->lte($penerima->tanggal_lahir)) {
                             $validator->errors()->add('tanggal_lahir_anak', 'Tanggal lahir anak harus setelah tanggal lahir ibu.');
+                        } elseif ($childDob->lt(now()->subMonths(24)->startOfDay())) {
+                            $moveWarnings[] = 'Usia anak pendamping sudah melebihi 2 tahun (aturan template Excel Ibu Menyusui). Disarankan lanjut pindahkan ke kategori Batita.';
                         }
                     } catch (\Throwable) {
                     }
@@ -290,7 +300,7 @@ class PenerimaController extends Controller
                 'tanggal_lahir_anak' => $validatedMove['tanggal_lahir_anak'] ?? null,
                 'lila_anak' => isset($validatedMove['lila_anak']) && $validatedMove['lila_anak'] !== '' ? (string) $validatedMove['lila_anak'] : null,
             ];
-        } elseif ($sourceKategori->kode === 'busui' && $targetKode === 'batita') {
+        } elseif ($sourceKategori->kode === 'busui' && in_array($targetKode, ['batita', 'balita'], true)) {
             $namaAnak = trim((string) ($request->input('nama_anak') ?: $penerima->nama_anak));
             $nikAnak = preg_replace('/\D/', '', (string) ($request->input('nik_anak') ?: $penerima->nik_anak));
             $tglLahirAnak = $request->input('tanggal_lahir_anak') ?: $penerima->tanggal_lahir_anak?->format('Y-m-d');
@@ -313,8 +323,8 @@ class PenerimaController extends Controller
                 'jenis_kelamin_anak' => ['required', Rule::in(['L', 'P'])],
                 'lila_anak' => ['nullable', 'numeric', 'min:0'],
             ], [
-                'nama_anak.required' => 'Data nama anak pendamping wajib dilengkapi sebelum dilanjutkan ke Batita.',
-                'nik_anak.required' => 'Data NIK anak pendamping wajib dilengkapi sebelum dilanjutkan ke Batita.',
+                'nama_anak.required' => 'Data nama anak pendamping wajib dilengkapi sebelum dilanjutkan ke ' . $targetKategori->nama . '.',
+                'nik_anak.required' => 'Data NIK anak pendamping wajib dilengkapi sebelum dilanjutkan ke ' . $targetKategori->nama . '.',
                 'nik_anak.digits' => 'NIK anak pendamping harus tepat 16 digit angka.',
                 'nik_anak.unique' => 'NIK anak tersebut sudah terdaftar sebagai penerima manfaat.',
                 'tanggal_lahir_anak.required' => 'Tanggal lahir anak pendamping wajib dilengkapi.',
@@ -322,7 +332,7 @@ class PenerimaController extends Controller
             ]);
 
             $moveWarnings = [];
-            $childValidator->after(function ($validator) use ($nikAnak, $tglLahirAnak, $jkAnak, $penerima, &$moveWarnings) {
+            $childValidator->after(function ($validator) use ($nikAnak, $tglLahirAnak, $jkAnak, $penerima, $targetKode, &$moveWarnings) {
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
@@ -338,9 +348,11 @@ class PenerimaController extends Controller
                         $moveWarnings[] = "Digit 7–12 NIK anak ({$actualSeg}) belum sesuai Tgl Lahir & JK anak (seharusnya {$expectedSeg}).";
                     }
                     if ($childDob->gt(now()->subMonths(6)->endOfDay())) {
-                        $moveWarnings[] = 'Usia anak masih di bawah 6 bulan.';
+                        $moveWarnings[] = 'Usia anak masih di bawah 6 bulan (aturan template Excel: minimal 6 bulan).';
                     } elseif ($childDob->lte(now()->subMonths(60)->startOfDay())) {
-                        $moveWarnings[] = 'Usia anak melebihi batas 59 bulan (standar Balita).';
+                        $moveWarnings[] = 'Usia anak melebihi batas 59 bulan (aturan template Excel POS - Balita).';
+                    } elseif ($targetKode === 'batita' && $childDob->lte(now()->subMonths(36)->startOfDay())) {
+                        $moveWarnings[] = 'Usia anak sudah mencapai ≥ 3 tahun. Disarankan lanjut pindahkan dari Batita ke kategori Balita agar data terstruktur.';
                     }
                 } catch (\Throwable) {
                 }
@@ -409,13 +421,17 @@ class PenerimaController extends Controller
 
     public function destroy(Request $request, string $kategori, Penerima $penerima)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403);
+        $user = $request->user();
+        if ($user->isPetugasDusun()) {
+            abort_unless((bool) $user->dusun_id && (int) $penerima->dusun_id === (int) $user->dusun_id, 403);
+        }
 
         $kategoriModel = KategoriPenerima::findByKodeOrFail($kategori);
         abort_unless($penerima->kategori_id === $kategoriModel->id, 404);
 
         $nama = $penerima->nama;
         $penerima->delete();
+        PortalController::clearPublicStatsCache();
 
         return redirect()
             ->route('penerima.index', ['kategori' => $kategori])
@@ -424,7 +440,12 @@ class PenerimaController extends Controller
 
     public function bulkDestroy(Request $request, string $kategori)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403);
+        $user = $request->user();
+        $scopedDusunId = null;
+        if ($user->isPetugasDusun()) {
+            abort_unless((bool) $user->dusun_id, 403, 'Akun petugas belum terhubung ke dusun manapun.');
+            $scopedDusunId = (int) $user->dusun_id;
+        }
 
         $kategoriModel = KategoriPenerima::findByKodeOrFail($kategori);
         $mode = $request->input('mode', 'selected');
@@ -445,6 +466,7 @@ class PenerimaController extends Controller
             ]);
 
             $targetIds = Penerima::where('kategori_id', $kategoriModel->id)
+                ->when($scopedDusunId !== null, fn ($q) => $q->where('dusun_id', $scopedDusunId))
                 ->whereIn('id', $validated['ids'])
                 ->pluck('id');
         } else {
@@ -456,7 +478,9 @@ class PenerimaController extends Controller
 
             $query = Penerima::where('kategori_id', $kategoriModel->id);
 
-            if ($dusunId = $request->input('dusun_id')) {
+            if ($scopedDusunId !== null) {
+                $query->where('dusun_id', $scopedDusunId);
+            } elseif ($dusunId = $request->input('dusun_id')) {
                 $query->where('dusun_id', $dusunId);
             }
 
@@ -508,7 +532,10 @@ class PenerimaController extends Controller
 
     public function template(Request $request, string $kategori)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403);
+        $user = $request->user();
+        if ($user->isPetugasDusun()) {
+            abort_unless((bool) $user->dusun_id, 403, 'Akun petugas belum terhubung ke dusun manapun.');
+        }
 
         $kategoriModel = KategoriPenerima::findByKodeOrFail($kategori);
 
@@ -517,7 +544,12 @@ class PenerimaController extends Controller
 
     public function import(Request $request, string $kategori)
     {
-        abort_unless($request->user()->isSuperAdmin(), 403);
+        $user = $request->user();
+        $isPetugas = $user->isPetugasDusun();
+        if ($isPetugas) {
+            abort_unless((bool) $user->dusun_id, 403, 'Akun petugas belum terhubung ke dusun manapun.');
+            $request->merge(['dusun_id' => $user->dusun_id]);
+        }
 
         $kategoriModel = KategoriPenerima::findByKodeOrFail($kategori);
         $tempDir = storage_path('app/private/temp_imports');
@@ -567,21 +599,28 @@ class PenerimaController extends Controller
         }
 
         $spreadsheet = $this->importService->loadSpreadsheet($filePath);
-        $targetDusunId = (int) $request->input('dusun_id');
+        $targetDusunId = $isPetugas ? (int) $user->dusun_id : (int) $request->input('dusun_id');
 
         if ($this->importService->isTemplate04Workbook($spreadsheet)) {
-            $result = $this->importService->importTemplate04($spreadsheet, $targetDusunId);
+            $result = $this->importService->importTemplate04($spreadsheet, $targetDusunId, $isPetugas);
             $spreadsheet->disconnectWorksheets();
             if ($tempFilePath && is_file($tempFilePath)) {
                 @unlink($tempFilePath);
             }
 
-            return redirect()
+            $redirect = redirect()
                 ->route('penerima.index', ['kategori' => $kategori])
                 ->with('success', $result['message']);
+
+            if (! empty($result['skipped_other_dusun'])) {
+                $redirect->with('warning', "{$result['skipped_other_dusun']} data dilewati karena NIK sudah terdaftar pada dusun lain.");
+            }
+
+            return $redirect;
         }
 
-        $autoCreateKolom = $request->boolean('auto_create_kolom');
+        // Petugas dusun tidak boleh mengubah skema kolom dinamis global
+        $autoCreateKolom = $isPetugas ? false : $request->boolean('auto_create_kolom');
         $skipMissingKolom = $request->boolean('skip_missing_kolom');
         $importAllSheets = $request->boolean('import_all_sheets', true);
 
@@ -609,7 +648,7 @@ class PenerimaController extends Controller
             }
         }
 
-        $result = $this->importService->importLegacySheets($sheetTargets, $targetDusunId, $autoCreateKolom);
+        $result = $this->importService->importLegacySheets($sheetTargets, $targetDusunId, $autoCreateKolom, $isPetugas);
         $spreadsheet->disconnectWorksheets();
 
         if ($tempFilePath && is_file($tempFilePath)) {
@@ -624,8 +663,15 @@ class PenerimaController extends Controller
             $redirect->with('info', 'Kolom dinamis baru otomatis ditambahkan ke sistem: ' . implode(', ', $result['auto_created']) . '.');
         }
 
+        $warnings = [];
         if (! empty($result['missing'])) {
-            $redirect->with('warning', 'Kolom dinamis belum terdaftar dilewati: ' . implode(', ', $result['missing']) . '.');
+            $warnings[] = 'Kolom dinamis belum terdaftar dilewati: ' . implode(', ', $result['missing']) . '.';
+        }
+        if (! empty($result['skipped_other_dusun'])) {
+            $warnings[] = "{$result['skipped_other_dusun']} data dilewati karena NIK sudah terdaftar pada dusun lain.";
+        }
+        if (! empty($warnings)) {
+            $redirect->with('warning', implode(' ', $warnings));
         }
 
         return $redirect;
@@ -654,19 +700,23 @@ class PenerimaController extends Controller
 
     private function syncMasterIbuFromPenerima(Penerima $penerima, string $kodeKategori): void
     {
+        $restrictCrossDusun = auth()->user()?->isPetugasDusun() ?? false;
+
         if (in_array($kodeKategori, ['bumil', 'busui'], true)) {
             MasterIbu::syncFromData(
                 (int) $penerima->dusun_id,
                 $penerima->nik,
                 $penerima->nama,
-                $penerima->tanggal_lahir?->format('Y-m-d')
+                $penerima->tanggal_lahir?->format('Y-m-d'),
+                $restrictCrossDusun
             );
         } elseif (in_array($kodeKategori, ['batita', 'balita'], true) && $penerima->nik_ibu && $penerima->nama_ibu) {
             MasterIbu::syncFromData(
                 (int) $penerima->dusun_id,
                 $penerima->nik_ibu,
                 $penerima->nama_ibu,
-                $penerima->tanggal_lahir_ibu?->format('Y-m-d')
+                $penerima->tanggal_lahir_ibu?->format('Y-m-d'),
+                $restrictCrossDusun
             );
         }
     }
@@ -786,41 +836,16 @@ class PenerimaController extends Controller
                 $validator->errors()->add('nik_ibu', 'NIK ibu tidak boleh sama dengan NIK penerima.');
             }
 
-            // 2. Validasi usia minimal 6 bulan & batas usia standar template (POS - Balita: 6-59 bulan)
-            if ($dob->gt(now()->subMonths(6)->endOfDay())) {
-                $validator->errors()->add('tanggal_lahir', 'Usia penerima manfaat minimal 6 bulan.');
-            } elseif (in_array($kategoriModel->kode, ['batita', 'balita'], true) && $dob->lte(now()->subMonths(60)->startOfDay())) {
-                $validator->errors()->add(
-                    'tanggal_lahir',
-                    "Usia kategori {$kategoriModel->nama} maksimal 59 bulan (di bawah 5 tahun sesuai standar template Balita)."
-                );
-            }
-
-            // 4. Validasi HPHT (Ibu Hamil: maksimal 11 bulan ke belakang)
-            if ($kategoriModel->kode === 'bumil' && $request->filled('hpht')) {
-                try {
-                    $hpht = Carbon::parse($request->input('hpht'));
-                    if ($hpht->lt(now()->subMonths(11)->startOfDay())) {
-                        $validator->errors()->add('hpht', 'HPHT maksimal 11 bulan ke belakang dari hari ini.');
-                    }
-                } catch (\Throwable) {
-                }
-            }
-
-            // 5. Validasi tanggal lahir anak pendamping (Ibu Menyusui: maksimal 24 bulan / 2 tahun & setelah tgl lahir ibu)
+            // 2. Tanggal lahir anak pendamping Ibu Menyusui tidak mungkin lebih awal/sama dengan tanggal lahir ibu
+            // Catatan: batas usia template Excel (6-59 bln, anak Busui <= 24 bln, HPHT <= 11 bln, Batita >= 3 thn)
+            // tidak lagi memblokir simpan — data tetap disimpan lalu diberi peringatan pindah kategori.
             if ($kategoriModel->kode === 'busui' && $request->filled('tanggal_lahir_anak')) {
                 try {
                     $childDob = Carbon::parse($request->input('tanggal_lahir_anak'));
-                    if ($childDob->lt(now()->subMonths(24)->startOfDay())) {
-                        $validator->errors()->add(
-                            'tanggal_lahir_anak',
-                            'Usia anak pendamping Ibu Menyusui maksimal 24 bulan (2 tahun).'
-                        );
-                    }
                     if ($childDob->lte($dob)) {
                         $validator->errors()->add(
                             'tanggal_lahir_anak',
-                            'Tanggal lahir anak pendamping harus setelah tanggal lahir ibu.'
+                            'Tanggal lahir anak pendamping harus setelah tanggal lahir ibu. Pastikan Tanggal Lahir Ibu dan Tanggal Lahir Anak tidak tertukar.'
                         );
                     }
                 } catch (\Throwable) {
@@ -829,6 +854,64 @@ class PenerimaController extends Controller
         });
 
         return $validator->validate();
+    }
+
+    private function collectCategoryAgeWarnings(KategoriPenerima $kategoriModel, array $validated): array
+    {
+        $warnings = [];
+        $kode = $kategoriModel->kode;
+
+        try {
+            $dob = ! empty($validated['tanggal_lahir']) ? Carbon::parse($validated['tanggal_lahir']) : null;
+        } catch (\Throwable) {
+            $dob = null;
+        }
+
+        if ($dob && $dob->gt(now()->subMonths(6)->endOfDay())) {
+            $ageLabel = Penerima::formatAgeWithMonths($dob, true) ?? '< 6 bln';
+            if (in_array($kode, ['bumil', 'busui'], true)) {
+                $warnings[] = "Usia penerima ({$ageLabel}) di bawah 6 bulan (aturan template Excel: minimal 6 bulan). Pastikan Tanggal Lahir Ibu yang diisi, bukan tanggal lahir anak.";
+            } else {
+                $warnings[] = "Usia anak ({$ageLabel}) masih di bawah 6 bulan (aturan template Excel: minimal 6 bulan). Data tetap tersimpan dengan peringatan.";
+            }
+        }
+
+        if ($kode === 'bumil' && ! empty($validated['hpht'])) {
+            try {
+                $hpht = Carbon::parse($validated['hpht']);
+                if ($hpht->lt(now()->subMonths(11)->startOfDay())) {
+                    $warnings[] = 'HPHT melebihi batas 11 bulan ke belakang (aturan template Excel). Jika sudah melahirkan, disarankan pindahkan data ke kategori Ibu Menyusui.';
+                }
+            } catch (\Throwable) {
+            }
+        } elseif ($kode === 'busui' && ! empty($validated['tanggal_lahir_anak'])) {
+            try {
+                $childDob = Carbon::parse($validated['tanggal_lahir_anak']);
+                if ($childDob->lt(now()->subMonths(24)->startOfDay())) {
+                    $childAgeLabel = Penerima::formatAgeWithMonths($childDob, true) ?? '> 2 thn';
+                    if ($childDob->lte(now()->subMonths(36)->startOfDay())) {
+                        $warnings[] = "Usia anak pendamping ({$childAgeLabel}) sudah melebihi 2 tahun (aturan template Excel Ibu Menyusui) dan sudah mencapai ≥ 3 tahun. Disarankan segera pindahkan ke kategori Batita lalu lanjutkan ke Balita.";
+                    } else {
+                        $warnings[] = "Usia anak pendamping ({$childAgeLabel}) sudah melebihi 2 tahun (aturan template Excel Ibu Menyusui). Disarankan segera pindahkan ke kategori Batita.";
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        } elseif ($kode === 'batita' && $dob) {
+            $ageLabel = Penerima::formatAgeWithMonths($dob, true) ?? '';
+            if ($dob->lte(now()->subMonths(60)->startOfDay())) {
+                $warnings[] = "Usia anak ({$ageLabel}) sudah mencapai ≥ 5 tahun / melebihi batas 59 bulan (aturan template Excel POS - Balita).";
+            } elseif ($dob->lte(now()->subMonths(36)->startOfDay())) {
+                $warnings[] = "Usia anak ({$ageLabel}) sudah mencapai ≥ 3 tahun. Disarankan pindahkan dari Batita ke kategori Balita agar data terstruktur (saat export Excel tetap mengikuti aturan POS - Balita).";
+            }
+        } elseif ($kode === 'balita' && $dob) {
+            if ($dob->lte(now()->subMonths(60)->startOfDay())) {
+                $ageLabel = Penerima::formatAgeWithMonths($dob, true) ?? '≥ 5 thn';
+                $warnings[] = "Usia anak ({$ageLabel}) sudah mencapai ≥ 5 tahun / melebihi batas 59 bulan (aturan template Excel POS - Balita).";
+            }
+        }
+
+        return $warnings;
     }
 
     private function collectNikMismatchWarnings(array $validated): array

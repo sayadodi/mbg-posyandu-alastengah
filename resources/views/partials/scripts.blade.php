@@ -60,6 +60,114 @@
 
         initAutoDismissAlerts();
 
+        /* ---------- Utilitas Tanggal & Auto-Hitung Usia / NIK ---------- */
+        function parseIsoDate(isoStr) {
+            if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return null;
+            var p = isoStr.split('-').map(Number);
+            var d = new Date(p[0], p[1] - 1, p[2]);
+            if (d.getFullYear() !== p[0] || d.getMonth() !== p[1] - 1 || d.getDate() !== p[2]) return null;
+            return d;
+        }
+
+        function parseDmyToIso(dmyStr, maxIso, minIso) {
+            if (!dmyStr || !/^\d{2}\/\d{2}\/\d{4}$/.test(dmyStr)) return null;
+            var p = dmyStr.split('/').map(Number);
+            var day = p[0], month = p[1], year = p[2];
+            if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+            var d = new Date(year, month - 1, day);
+            if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+            var iso = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+            if (maxIso && iso > maxIso) return null;
+            if (minIso && iso < minIso) return null;
+            return iso;
+        }
+
+        function subtractMonthsDate(baseDate, months) {
+            var targetMonthIndex = baseDate.getMonth() - months;
+            var candidate = new Date(baseDate.getFullYear(), targetMonthIndex, 1);
+            var maxDay = new Date(candidate.getFullYear(), candidate.getMonth() + 1, 0).getDate();
+            candidate.setDate(Math.min(baseDate.getDate(), maxDay));
+            return candidate;
+        }
+
+        function formatAgeLabel(dob, today, includeMonths) {
+            if (!dob || !today || dob > today) return '';
+            var totalMonths = (today.getFullYear() - dob.getFullYear()) * 12 + (today.getMonth() - dob.getMonth());
+            if (today.getDate() < dob.getDate()) totalMonths--;
+            totalMonths = Math.max(0, totalMonths);
+            var years = Math.floor(totalMonths / 12);
+            var remMonths = totalMonths % 12;
+            if (years > 0) {
+                var base = years + ' thn' + (remMonths > 0 ? ' ' + remMonths + ' bln' : '');
+                return includeMonths ? base + ' (' + totalMonths + ' bln)' : base;
+            }
+            if (totalMonths > 0) {
+                return totalMonths + ' bln';
+            }
+            var days = Math.max(0, Math.floor((today - dob) / 86400000));
+            return days + ' hr';
+        }
+
+        function parseDobFromNik(nikVal, mode) {
+            if (!nikVal || !/^\d{16}$/.test(nikVal)) return null;
+            var ddRaw = parseInt(nikVal.slice(6, 8), 10);
+            var mm = parseInt(nikVal.slice(8, 10), 10);
+            var yy = parseInt(nikVal.slice(10, 12), 10);
+
+            var jk = null;
+            var dd = ddRaw;
+            if (ddRaw >= 41 && ddRaw <= 71) {
+                jk = 'P';
+                dd = ddRaw - 40;
+            } else if (ddRaw >= 1 && ddRaw <= 31) {
+                jk = 'L';
+                dd = ddRaw;
+            } else {
+                return null;
+            }
+
+            if (mode === 'mother' && jk !== 'P') {
+                return null;
+            }
+            if (mm < 1 || mm > 12 || dd < 1 || dd > 31) {
+                return null;
+            }
+
+            var now = new Date();
+            var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            var curYY = today.getFullYear() % 100;
+            var year;
+            if (mode === 'mother') {
+                year = yy <= Math.max(0, curYY - 12) ? (2000 + yy) : (1900 + yy);
+            } else {
+                year = yy <= curYY ? (2000 + yy) : (1900 + yy);
+            }
+
+            var d = new Date(year, mm - 1, dd);
+            if (d.getFullYear() !== year || d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+            if (d > today) return null;
+
+            var iso = String(year).padStart(4, '0') + '-' + String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
+            return { iso: iso, jk: jk };
+        }
+
+        function setDateInputValue(inputEl, isoValue) {
+            if (!inputEl) return;
+            inputEl.value = isoValue || '';
+            if (inputEl._flatpickr) {
+                inputEl._flatpickr.setDate(isoValue || null, false);
+            }
+        }
+
+        window.mbgDateUtils = {
+            parseIsoDate: parseIsoDate,
+            parseDmyToIso: parseDmyToIso,
+            subtractMonthsDate: subtractMonthsDate,
+            formatAgeLabel: formatAgeLabel,
+            parseDobFromNik: parseDobFromNik,
+            setDateInputValue: setDateInputValue
+        };
+
         /* ---------- Select2 & Flatpickr (Datepicker) ---------- */
         function destroyFormWidgets(root) {
             if (!root) return;
@@ -204,6 +312,16 @@
                             var val = parseInt(yearSelect.value, 10);
                             if (!isNaN(val)) {
                                 instance.changeYear(val);
+                                if (instance.selectedDates && instance.selectedDates.length > 0) {
+                                    var prev = instance.selectedDates[0];
+                                    var maxDayInMonth = new Date(val, prev.getMonth() + 1, 0).getDate();
+                                    var nextDate = new Date(val, prev.getMonth(), Math.min(prev.getDate(), maxDayInMonth));
+                                    var maxLimit = parseIsoDate(maxDate);
+                                    if (maxLimit && nextDate > maxLimit) {
+                                        nextDate = maxLimit;
+                                    }
+                                    instance.setDate(nextDate, true);
+                                }
                             }
                         });
 
@@ -255,6 +373,30 @@
                             input.required = false;
                             fp.altInput.required = true;
                         }
+
+                        // Sinkronisasi real-time saat mengetik dd/mm/yyyy langsung agar auto-perhitungan usia langsung terupdate
+                        fp.altInput.addEventListener('input', function () {
+                            var raw = (this.value || '').trim();
+                            if (raw === '') {
+                                if (input.value !== '') {
+                                    fp.clear(true);
+                                }
+                                return;
+                            }
+                            var iso = parseDmyToIso(raw, maxDate, minDate);
+                            if (iso && input.value !== iso) {
+                                var selStart = this.selectionStart;
+                                var selEnd = this.selectionEnd;
+                                fp.setDate(iso, false);
+                                this.value = raw;
+                                try {
+                                    if (selStart !== null && selEnd !== null) {
+                                        this.setSelectionRange(selStart, selEnd);
+                                    }
+                                } catch (e) {}
+                                input.dispatchEvent(new Event('change', { bubbles: true }));
+                            }
+                        });
                     }
                 });
             }
@@ -424,6 +566,18 @@
 
             var title = tmpl.getAttribute('data-title') || 'Dashboard';
             var resolvedUrl = tmpl.getAttribute('data-url') || res.finalUrl;
+            var rawCounts = tmpl.getAttribute('data-sidebar-counts');
+            if (rawCounts) {
+                try {
+                    var parsedCounts = JSON.parse(rawCounts);
+                    Object.keys(parsedCounts).forEach(function (kode) {
+                        var badge = document.querySelector('[data-sidebar-count="' + kode + '"]');
+                        if (badge) {
+                            badge.textContent = Number(parsedCounts[kode] || 0).toLocaleString('en-US');
+                        }
+                    });
+                } catch (e) {}
+            }
 
             destroyFormWidgets(container);
             container.innerHTML = '';

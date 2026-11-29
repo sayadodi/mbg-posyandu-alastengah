@@ -47,7 +47,7 @@ class MasterIbu extends Model
         return $dd < 41 || $dd > 71 || $mm < 1 || $mm > 12;
     }
 
-    public static function syncFromData(int $dusunId, ?string $nik, ?string $nama, ?string $tanggalLahir = null): void
+    public static function syncFromData(int $dusunId, ?string $nik, ?string $nama, ?string $tanggalLahir = null, bool $restrictCrossDusunOverwrite = false): void
     {
         $cleanNik = preg_replace('/\D/', '', (string) $nik);
         $cleanNama = trim((string) $nama);
@@ -58,6 +58,10 @@ class MasterIbu extends Model
 
         $existing = self::where('nik', $cleanNik)->first();
         if ($existing) {
+            if ($restrictCrossDusunOverwrite && (int) $existing->dusun_id !== $dusunId) {
+                return;
+            }
+
             $existing->update([
                 'dusun_id' => $dusunId,
                 'nama' => mb_strtoupper($cleanNama),
@@ -81,7 +85,7 @@ class MasterIbu extends Model
      *
      * @param  array<int, array{dusun_id: int, nik: ?string, nama: ?string, tanggal_lahir: ?string}>  $records
      */
-    public static function bulkSync(array $records): int
+    public static function bulkSync(array $records, ?int $scopedDusunId = null): int
     {
         $deduped = [];
         foreach ($records as $rec) {
@@ -116,14 +120,19 @@ class MasterIbu extends Model
         $processed = 0;
 
         foreach (array_chunk($deduped, 500, true) as $chunk) {
-            $existingDates = self::whereIn('nik', array_keys($chunk))
-                ->pluck('tanggal_lahir', 'nik');
+            $existingRows = self::whereIn('nik', array_keys($chunk))
+                ->get(['nik', 'dusun_id', 'tanggal_lahir'])
+                ->keyBy('nik');
 
             $upsertRows = [];
             foreach ($chunk as $nik => $row) {
-                $existingDate = $existingDates->get($nik);
+                $existing = $existingRows->get($nik);
+                if ($scopedDusunId !== null && $existing && (int) $existing->dusun_id !== $scopedDusunId) {
+                    continue;
+                }
+
                 $finalDate = $row['tanggal_lahir']
-                    ?? ($existingDate ? $existingDate->format('Y-m-d') : null);
+                    ?? ($existing?->tanggal_lahir ? $existing->tanggal_lahir->format('Y-m-d') : null);
 
                 $upsertRows[] = [
                     'dusun_id' => $row['dusun_id'],
@@ -135,8 +144,10 @@ class MasterIbu extends Model
                 ];
             }
 
-            self::upsert($upsertRows, ['nik'], ['dusun_id', 'nama', 'tanggal_lahir', 'updated_at']);
-            $processed += count($upsertRows);
+            if (! empty($upsertRows)) {
+                self::upsert($upsertRows, ['nik'], ['dusun_id', 'nama', 'tanggal_lahir', 'updated_at']);
+                $processed += count($upsertRows);
+            }
         }
 
         return $processed;
