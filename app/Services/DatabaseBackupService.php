@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Dusun;
+use App\Models\KategoriPenerima;
 use App\Models\MasterIbu;
 use App\Models\Penerima;
 use App\Models\User;
@@ -296,17 +297,30 @@ class DatabaseBackupService
      */
     public function collectStats(): array
     {
-        $counts = Penerima::categoryCountsFor(null);
+        $counts = ['bumil' => 0, 'busui' => 0, 'batita' => 0, 'balita' => 0];
+        $kodeById = KategoriPenerima::allCached()->pluck('kode', 'id');
+
+        $rows = Penerima::query()
+            ->selectRaw('kategori_id, COUNT(*) as total')
+            ->groupBy('kategori_id')
+            ->pluck('total', 'kategori_id');
+
+        foreach ($rows as $katId => $total) {
+            $kode = $kodeById[$katId] ?? null;
+            if ($kode !== null && array_key_exists($kode, $counts)) {
+                $counts[$kode] = (int) $total;
+            }
+        }
 
         return [
             'total_penerima' => array_sum($counts),
-            'bumil' => (int) ($counts['bumil'] ?? 0),
-            'busui' => (int) ($counts['busui'] ?? 0),
-            'batita' => (int) ($counts['batita'] ?? 0),
-            'balita' => (int) ($counts['balita'] ?? 0),
+            'bumil' => $counts['bumil'],
+            'busui' => $counts['busui'],
+            'batita' => $counts['batita'],
+            'balita' => $counts['balita'],
             'master_ibu' => MasterIbu::count(),
             'dusun' => Dusun::count(),
-            'users' => User::count(),
+            'users' => User::where('role', '!=', 'developer')->count(),
         ];
     }
 

@@ -1743,14 +1743,20 @@ class MbgFeatureTest extends TestCase
             $this->assertStringContainsString('Backup Database MBG DataReader Posyandu Desa Alastengah', $sqlContent);
             $this->assertStringContainsString('penerima', $sqlContent);
 
-            // Pastikan sendDocument terpanggil dan tidak pernah menampilkan teks password di caption
-            \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($testZipPass) {
+            $expectedTotal = Penerima::count();
+            $this->assertGreaterThan(0, $expectedTotal);
+            $this->assertSame($expectedTotal, $backupService->collectStats()['total_penerima']);
+
+            // Pastikan sendDocument terpanggil dengan jumlah penerima akurat dan tidak pernah menampilkan teks password di caption
+            \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($testZipPass, $expectedTotal) {
                 if (! str_contains($request->url(), '/sendDocument')) {
                     return false;
                 }
                 $body = (string) $request->body();
 
-                return str_contains($body, 'Terkunci Sandi ZIP') && ! str_contains($body, $testZipPass);
+                return str_contains($body, 'Terkunci Sandi ZIP')
+                    && str_contains($body, "{$expectedTotal} Penerima")
+                    && ! str_contains($body, $testZipPass);
             });
 
             // 7. Command artisan mbg:telegram-setup mendaftarkan webhook & perintah Bahasa Indonesia
