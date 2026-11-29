@@ -36,11 +36,34 @@
 
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape') {
+                // Jika dropdown Select2 sedang terbuka, biarkan Escape menutup dropdown terlebih dahulu
+                if (document.querySelector('.select2-container--open')) {
+                    return;
+                }
                 document.querySelectorAll('.mbg-modal-backdrop.is-open').forEach(function (el) {
                     el.classList.remove('is-open');
                 });
             }
         });
+
+        // Cegah modal tertutup tidak sengaja saat klik opsi Select2/Flatpickr atau drag teks keluar modal
+        document.addEventListener('mousedown', function (event) {
+            var target = event.target;
+            document.querySelectorAll('.mbg-modal-backdrop.is-open').forEach(function (backdrop) {
+                backdrop._mbgBackdropMouseDown = (target === backdrop);
+            });
+        }, true);
+
+        document.addEventListener('click', function (event) {
+            var target = event.target;
+            if (target && target.classList && target.classList.contains('mbg-modal-backdrop')) {
+                var startedOnBackdrop = !!target._mbgBackdropMouseDown;
+                target._mbgBackdropMouseDown = false;
+                if (!startedOnBackdrop) {
+                    event.stopImmediatePropagation();
+                }
+            }
+        }, true);
 
         function initAutoDismissAlerts() {
             document.querySelectorAll('.alert[data-auto-dismiss]').forEach(function (alertEl) {
@@ -153,9 +176,19 @@
 
         function setDateInputValue(inputEl, isoValue) {
             if (!inputEl) return;
-            inputEl.value = isoValue || '';
+            var cleanIso = isoValue || '';
+            inputEl.value = cleanIso;
             if (inputEl._flatpickr) {
-                inputEl._flatpickr.setDate(isoValue || null, false);
+                var fp = inputEl._flatpickr;
+                if (cleanIso) {
+                    var parsed = parseIsoDate(cleanIso);
+                    fp.setDate(parsed || cleanIso, false, 'Y-m-d');
+                } else {
+                    fp.clear(false);
+                }
+                if (typeof fp._mbgSyncYear === 'function') {
+                    fp._mbgSyncYear();
+                }
             }
         }
 
@@ -203,20 +236,30 @@
                     }
 
                     var modalParent = select.closest('.mbg-modal-backdrop');
+                    var dialogParent = modalParent ? (modalParent.querySelector('.mbg-modal-dialog') || modalParent) : null;
                     var isInlineAuto = select.classList.contains('w-auto');
                     var ajaxUrl = select.getAttribute('data-ajax-url');
+                    var allowClear = select.getAttribute('data-allow-clear') === '1';
+                    var placeholderAttr = select.getAttribute('data-placeholder')
+                        || (select.options.length > 0 && select.options[0].value === '' ? select.options[0].textContent.trim() : '');
                     var $select = window.jQuery(select);
 
                     var select2Config = {
                         theme: 'bootstrap5',
                         width: isInlineAuto ? 'style' : '100%',
+                        closeOnSelect: true,
                         minimumResultsForSearch: ajaxUrl ? 0 : (select.options.length > 6 ? 0 : Infinity),
-                        dropdownParent: modalParent ? window.jQuery(modalParent) : window.jQuery(document.body),
+                        dropdownParent: dialogParent ? window.jQuery(dialogParent) : window.jQuery(document.body),
                         language: {
                             noResults: function () { return 'Tidak ditemukan'; },
                             searching: function () { return 'Mencari...'; }
                         }
                     };
+
+                    if (allowClear) {
+                        select2Config.allowClear = true;
+                        select2Config.placeholder = placeholderAttr || '-- Pilih --';
+                    }
 
                     if (ajaxUrl) {
                         select2Config.ajax = {
@@ -227,7 +270,15 @@
                                 return { q: params.term || '' };
                             },
                             processResults: function (data) {
-                                return { results: (data && data.results) ? data.results : [] };
+                                var list = (data && Array.isArray(data.results)) ? data.results : [];
+                                return {
+                                    results: list.map(function (item) {
+                                        if (item && item.id != null) {
+                                            item.id = String(item.id);
+                                        }
+                                        return item;
+                                    })
+                                };
                             },
                             cache: true
                         };
@@ -237,19 +288,73 @@
 
                     $select.on('select2:select', function (e) {
                         var itemData = e && e.params ? e.params.data : null;
+                        var opt = null;
+                        if (itemData && itemData.id != null) {
+                            var targetVal = String(itemData.id);
+                            for (var i = 0; i < this.options.length; i++) {
+                                if (String(this.options[i].value) === targetVal) {
+                                    opt = this.options[i];
+                                    break;
+                                }
+                            }
+                        }
+                        if (!opt && this.selectedIndex >= 0) {
+                            opt = this.options[this.selectedIndex];
+                        }
+
                         if (itemData && itemData.nama) {
-                            var opt = this.options[this.selectedIndex];
                             if (opt) {
                                 opt.dataset.nama = itemData.nama || '';
                                 opt.dataset.nik = itemData.nik || '';
                                 opt.dataset.tgl = itemData.tanggal_lahir || '';
                                 opt.dataset.dusun = itemData.dusun_id != null ? String(itemData.dusun_id) : '';
+                                opt.dataset.activeKategori = itemData.active_kategori || '';
+                                opt.dataset.activeDusun = itemData.active_dusun || '';
                             }
+                            this._mbgSelectedData = {
+                                id: String(itemData.id != null ? itemData.id : this.value),
+                                nama: itemData.nama || '',
+                                nik: itemData.nik || '',
+                                tgl: itemData.tanggal_lahir || '',
+                                dusun: itemData.dusun_id != null ? String(itemData.dusun_id) : '',
+                                activeKategori: itemData.active_kategori || '',
+                                activeDusun: itemData.active_dusun || ''
+                            };
+                        } else if (opt) {
+                            this._mbgSelectedData = {
+                                id: String(opt.value || ''),
+                                nama: opt.dataset.nama || '',
+                                nik: opt.dataset.nik || '',
+                                tgl: opt.dataset.tgl || '',
+                                dusun: opt.dataset.dusun || '',
+                                activeKategori: opt.dataset.activeKategori || '',
+                                activeDusun: opt.dataset.activeDusun || ''
+                            };
                         }
+
                         this.dispatchEvent(new Event('change', { bubbles: true }));
                     });
 
+                    $select.on('select2:clearing select2:unselecting', function () {
+                        var el = this;
+                        el._mbgBlockNextOpen = true;
+                        setTimeout(function () {
+                            el._mbgBlockNextOpen = false;
+                        }, 0);
+                    });
+
+                    $select.on('select2:opening', function (e) {
+                        if (this._mbgBlockNextOpen) {
+                            this._mbgBlockNextOpen = false;
+                            e.preventDefault();
+                        }
+                    });
+
                     $select.on('select2:clear', function () {
+                        this._mbgSelectedData = null;
+                        if (window.jQuery && window.jQuery(this).data('select2')) {
+                            window.jQuery(this).select2('close');
+                        }
                         this.dispatchEvent(new Event('change', { bubbles: true }));
                     });
                 });
@@ -367,6 +472,12 @@
                         }
                     });
 
+                    if (fp) {
+                        fp._mbgSyncYear = function () {
+                            syncYearDropdown(fp);
+                        };
+                    }
+
                     if (fp && fp.altInput) {
                         fp.altInput.placeholder = 'tgl/bln/tahun';
                         if (wasRequired) {
@@ -402,23 +513,35 @@
             }
         }
 
+        function refreshSelect2Visual(select) {
+            if (!select || !window.jQuery) return;
+            var s2 = window.jQuery(select).data('select2');
+            if (s2 && s2.dataAdapter && typeof s2.dataAdapter.current === 'function') {
+                s2.dataAdapter.current(function (data) {
+                    s2.trigger('selection:update', { data: data });
+                });
+            }
+        }
+
         function syncFormWidgets(root) {
             var scope = root || document;
             initFormWidgets(scope);
             if (window.jQuery && window.jQuery.fn && window.jQuery.fn.select2) {
                 scope.querySelectorAll('select.select2-hidden-accessible').forEach(function (select) {
-                    window.jQuery(select).trigger('change.select2');
+                    // Segarkan tampilan Select2 langsung via selection:update tanpa memicu onchange inline (cegah infinite recursion & overwrite)
+                    refreshSelect2Visual(select);
                 });
             }
             scope.querySelectorAll('input').forEach(function (input) {
                 if (input._flatpickr) {
-                    input._flatpickr.setDate(input.value || null, false);
+                    setDateInputValue(input, input.value);
                 }
             });
         }
 
         window.mbgInitFormWidgets = initFormWidgets;
         window.mbgSyncFormWidgets = syncFormWidgets;
+        window.mbgRefreshSelect2Visual = refreshSelect2Visual;
         initFormWidgets(document);
 
         /* ---------- Navigasi Parsial Blade (PJAX) ---------- */

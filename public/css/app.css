@@ -398,6 +398,7 @@ body {
 }
 
 .mbg-modal-dialog {
+    position: relative;
     width: 100%;
     max-width: 36rem;
     margin: auto;

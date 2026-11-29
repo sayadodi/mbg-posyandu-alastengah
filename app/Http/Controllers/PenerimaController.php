@@ -101,12 +101,20 @@ class PenerimaController extends Controller
             ->limit(25)
             ->get();
 
+        $masterIbuActiveMap = $masterIbuList->isEmpty()
+            ? collect()
+            : Penerima::with(['kategori:id,kode,nama', 'dusun:id,nama'])
+                ->whereIn('nik', $masterIbuList->pluck('nik'))
+                ->get(['id', 'dusun_id', 'kategori_id', 'nik'])
+                ->keyBy('nik');
+
         return view('penerima.index', [
             'kategori' => $kategoriModel,
             'kolomList' => $kolomList,
             'dusunList' => $dusunList,
             'penerimaList' => $penerimaList,
             'masterIbuList' => $masterIbuList,
+            'masterIbuActiveMap' => $masterIbuActiveMap,
             'perPage' => $perPage,
         ]);
     }

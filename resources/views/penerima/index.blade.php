@@ -549,7 +549,7 @@
                     <div class="p-3 rounded bg-light-primary fs-8 text-gray-800 fw-semibold">
                         <i class="bi bi-info-circle-fill text-primary me-1"></i>
                         @if ($hasChildCompanion)
-                            Kategori <strong>Ibu Menyusui</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>, sedangkan data <strong>Anak Pendamping</strong> (aturan template Excel: maks. 2 tahun) diisi di bagian bawah. Jika usia anak melewati batas, data tetap bisa disimpan lalu diberi peringatan pindah ke Batita.
+                            Kategori <strong>Ibu Menyusui</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>, sedangkan data <strong>Anak Pendamping</strong> (aturan template Excel: maks. 2 tahun) diisi di bagian bawah. Jika usia anak melewati batas, data tetap bisa disimpan lalu diberi peringatan pindah ke Batita. <strong>Untuk anak kembar:</strong> daftarkan ibu 1&times; dengan Anak 1, lalu Anak 2 didaftarkan ke Batita mulai usia 6 bulan dengan menarik data ibu dari Master Ibu.
                         @elseif ($isBumil)
                             Kategori <strong>Ibu Hamil</strong> khusus <strong>Perempuan (P)</strong>. Kolom utama di bawah adalah <strong>data Ibu</strong>. Jika HPHT melebihi 11 bulan, data tetap bisa disimpan lalu diberi peringatan pindah ke Ibu Menyusui.
                         @elseif ($kategori->kode === 'batita')
@@ -560,21 +560,35 @@
                     </div>
                     @if ($femaleOnly && $masterIbuList->isNotEmpty())
                         <div class="p-3 rounded bg-light border border-dashed">
-                            <label class="form-label fw-semibold fs-7 mb-1">
-                                <i class="bi bi-person-lines-fill text-primary me-1"></i>Ambil dari Master Ibu (opsional)
-                            </label>
-                            <select id="tambah-master-ibu-main" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search') }}" onchange="applyMasterIbuToMain(this)">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <label class="form-label fw-semibold fs-7 mb-0">
+                                    <i class="bi bi-person-lines-fill text-primary me-1"></i>Ambil dari Master Ibu (opsional)
+                                </label>
+                                <button type="button" id="tambah-master-ibu-main-cancel-btn" class="btn btn-sm btn-light-danger py-1 px-2 fs-8 d-none" onclick="cancelMasterIbuMain()">
+                                    <i class="bi bi-x-circle me-1"></i>Batal pakai Master
+                                </button>
+                            </div>
+                            <select id="tambah-master-ibu-main" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search', ['context' => 'main']) }}" data-allow-clear="1" data-placeholder="-- Ketik nama / NIK ibu jika pernah terdaftar sebelumnya --" onchange="applyMasterIbuToMain(this)">
                                 <option value="">-- Ketik nama / NIK ibu jika pernah terdaftar sebelumnya --</option>
                                 @foreach ($masterIbuList as $ibu)
+                                    @php
+                                        $activeRec = ($masterIbuActiveMap ?? collect())->get($ibu->nik);
+                                        $activeKat = $activeRec?->kategori?->nama ?? '';
+                                        $activeSameDusun = ! $activeRec || $isSuperAdmin || (int) $activeRec->dusun_id === (int) ($user?->dusun_id ?? -1);
+                                        $activeDusun = $activeRec ? ($activeSameDusun ? ($activeRec->dusun?->nama ?? '') : 'dusun lain') : '';
+                                    @endphp
                                     <option value="{{ $ibu->id }}"
                                             data-nama="{{ $ibu->nama }}"
                                             data-nik="{{ $ibu->nik }}"
                                             data-tgl="{{ $ibu->tanggal_lahir?->format('Y-m-d') ?? '' }}"
-                                            data-dusun="{{ $ibu->dusun_id }}">
-                                        {{ $ibu->nama }} — {{ $ibu->nik }}{{ $ibu->tanggal_lahir ? ' (' . $ibu->tanggal_lahir->format('d/m/Y') . ')' : '' }}
+                                            data-dusun="{{ $ibu->dusun_id }}"
+                                            data-active-kategori="{{ $activeKat }}"
+                                            data-active-dusun="{{ $activeDusun }}">
+                                        {{ $ibu->nama }} — {{ $ibu->nik }}{{ $ibu->tanggal_lahir ? ' (' . $ibu->tanggal_lahir->format('d/m/Y') . ')' : '' }}{{ $activeKat !== '' ? ' [Aktif: ' . $activeKat . ']' : '' }}
                                     </option>
                                 @endforeach
                             </select>
+                            <div id="tambah-master-ibu-status-hint" class="mt-2 d-none"></div>
                             <div class="form-text fs-8">Memudahkan pendaftaran kehamilan/menyusui berikutnya tanpa mengetik ulang data ibu.</div>
                         </div>
                     @endif
@@ -603,8 +617,9 @@
                             <label class="form-label fw-semibold required mb-0">{{ $femaleOnly ? 'NIK Ibu (16 Digit)' : 'NIK Anak / NISN (16 Digit)' }}</label>
                             <span id="tambah-nik-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                         </div>
-                        <input type="text" name="nik" id="tambah-nik" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-counter'); validatePenerimaHints('tambah')" class="form-control" required placeholder="Contoh: 3513121208210001">
+                        <input type="text" name="nik" id="tambah-nik" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-counter'); validatePenerimaHints('tambah'); scheduleManualNikLookup('tambah', 'main')" class="form-control" required placeholder="Contoh: 3513121208210001">
                         <div id="tambah-nik-hint" class="fs-8 mt-1"></div>
+                        <div id="tambah-nik-master-hint" class="fs-8 mt-1"></div>
                     </div>
 
                     <div class="row g-4">
@@ -652,8 +667,13 @@
                         <div class="text-muted fw-bold text-uppercase fs-8">Data Ibu (Wajib untuk {{ $kategori->nama }})</div>
                         @if ($masterIbuList->isNotEmpty())
                             <div>
-                                <label class="form-label fw-semibold fs-7 mb-1">Ambil dari Master Ibu (opsional)</label>
-                                <select id="tambah-master-ibu-companion" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search') }}" onchange="applyMasterIbuToCompanion(this, 'tambah')">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                    <label class="form-label fw-semibold fs-7 mb-0">Ambil dari Master Ibu (opsional)</label>
+                                    <button type="button" id="tambah-master-ibu-companion-cancel-btn" class="btn btn-sm btn-light-danger py-1 px-2 fs-8 d-none" onclick="cancelMasterIbuCompanion('tambah')">
+                                        <i class="bi bi-x-circle me-1"></i>Batal pakai Master
+                                    </button>
+                                </div>
+                                <select id="tambah-master-ibu-companion" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search') }}" data-allow-clear="1" data-placeholder="-- Pilih ibu yang sudah tersimpan di Master Ibu --" onchange="applyMasterIbuToCompanion(this, 'tambah')">
                                     <option value="">-- Pilih ibu yang sudah tersimpan di Master Ibu --</option>
                                     @foreach ($masterIbuList as $ibu)
                                         <option value="{{ $ibu->id }}"
@@ -681,8 +701,9 @@
                                 <label class="form-label fw-semibold required mb-0">NIK Ibu (16 Digit)</label>
                                 <span id="tambah-nik-ibu-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                             </div>
-                            <input type="text" name="nik_ibu" id="tambah-nik-ibu" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-ibu-counter'); validateMotherNikHint('tambah')" class="form-control" required placeholder="16 digit NIK ibu">
+                            <input type="text" name="nik_ibu" id="tambah-nik-ibu" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'tambah-nik-ibu-counter'); validateMotherNikHint('tambah'); scheduleManualNikLookup('tambah', 'companion')" class="form-control" required placeholder="16 digit NIK ibu">
                             <div id="tambah-nik-ibu-hint" class="fs-8 mt-1"></div>
+                            <div id="tambah-nik-ibu-master-hint" class="fs-8 mt-1"></div>
                         </div>
                     @endif
 
@@ -713,7 +734,7 @@
                     @endif
                 </div>
                 <div class="card-footer d-flex justify-content-end gap-2 p-4">
-                    <button type="button" class="btn btn-light" onclick="closeModal('modal-tambah')">Batal</button>
+                    <button type="button" class="btn btn-light" onclick="cancelTambahModal()">Batal</button>
                     <button type="submit" class="btn btn-primary">Simpan</button>
                 </div>
             </form>
@@ -833,8 +854,13 @@
                             <div class="text-muted fw-bold text-uppercase fs-8">Data Ibu (Lengkapi untuk {{ $kategori->nama }})</div>
                             @if ($masterIbuList->isNotEmpty())
                                 <div>
-                                    <label class="form-label fw-semibold fs-7 mb-1">Ambil dari Master Ibu (opsional)</label>
-                                    <select id="edit-master-ibu-companion" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search') }}" onchange="applyMasterIbuToCompanion(this, 'edit')">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                        <label class="form-label fw-semibold fs-7 mb-0">Ambil dari Master Ibu (opsional)</label>
+                                        <button type="button" id="edit-master-ibu-companion-cancel-btn" class="btn btn-sm btn-light-danger py-1 px-2 fs-8 d-none" onclick="cancelMasterIbuCompanion('edit')">
+                                            <i class="bi bi-x-circle me-1"></i>Batal pakai Master
+                                        </button>
+                                    </div>
+                                    <select id="edit-master-ibu-companion" class="form-select form-select-sm" data-ajax-url="{{ route('master-ibu.search') }}" data-allow-clear="1" data-placeholder="-- Pilih ibu yang sudah tersimpan di Master Ibu --" onchange="applyMasterIbuToCompanion(this, 'edit')">
                                         <option value="">-- Pilih ibu yang sudah tersimpan di Master Ibu --</option>
                                         @foreach ($masterIbuList as $ibu)
                                             <option value="{{ $ibu->id }}"
@@ -862,8 +888,9 @@
                                     <label class="form-label fw-semibold mb-0">NIK Ibu (16 Digit)</label>
                                     <span id="edit-nik-ibu-counter" class="badge badge-light fw-semibold fs-8">0 / 16</span>
                                 </div>
-                                <input type="text" name="nik_ibu" id="edit-nik-ibu" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'edit-nik-ibu-counter'); validateMotherNikHint('edit')" class="form-control" placeholder="16 digit NIK ibu">
+                                <input type="text" name="nik_ibu" id="edit-nik-ibu" inputmode="numeric" maxlength="16" minlength="16" pattern="[0-9]{16}" oninput="handleNikInput(this, 'edit-nik-ibu-counter'); validateMotherNikHint('edit'); scheduleManualNikLookup('edit', 'companion')" class="form-control" placeholder="16 digit NIK ibu">
                                 <div id="edit-nik-ibu-hint" class="fs-8 mt-1"></div>
+                                <div id="edit-nik-ibu-master-hint" class="fs-8 mt-1"></div>
                             </div>
                         @endif
 
@@ -1272,8 +1299,8 @@
         window.mbgDateUtils.setDateInputValue(dobEl, parsed.iso);
         if (jkEl && mode === 'child') {
             jkEl.value = parsed.jk;
-            if (window.jQuery && jkEl.classList.contains('select2-hidden-accessible')) {
-                window.jQuery(jkEl).trigger('change.select2');
+            if (window.mbgRefreshSelect2Visual) {
+                window.mbgRefreshSelect2Visual(jkEl);
             }
         }
         return true;
@@ -1842,10 +1869,378 @@
         }
     }
 
+    var mbgNikLookupTimers = {};
+    var mbgNikLookupControllers = {};
+    var mbgMasterIbuSearchBaseUrl = "{{ route('master-ibu.search') }}";
+
+    function clearElContent(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = '';
+        el.className = 'fs-8 mt-1';
+    }
+
+    function renderMasterMainActiveStatus(activeKategori, activeDusun) {
+        const box = document.getElementById('tambah-master-ibu-status-hint');
+        if (!box) return;
+        box.textContent = '';
+        if (!activeKategori) {
+            box.className = 'mt-2 d-none';
+            return;
+        }
+        box.className = 'mt-2 p-3 rounded bg-light-warning border border-warning border-dashed fs-8 text-gray-800 fw-semibold';
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-exclamation-triangle-fill text-warning me-1';
+        box.appendChild(icon);
+        const dusunPart = activeDusun ? ' (' + activeDusun + ')' : '';
+        box.appendChild(document.createTextNode(
+            'Ibu ini sudah terdaftar aktif di kategori ' + activeKategori + dusunPart + '. Gunakan tombol "Pindah Kategori" jika naik tahap, atau untuk anak kembar daftarkan Anak 2 ke Batita mulai usia 6 bln.'
+        ));
+    }
+
+    function resetTambahModal() {
+        const modalEl = document.getElementById('modal-tambah');
+        if (!modalEl) return;
+        const form = modalEl.querySelector('form');
+        if (form) {
+            form.reset();
+            delete form.dataset.mbgSubmitting;
+            delete form.dataset.nikConfirmed;
+        }
+
+        ['tambah-master-ibu-main', 'tambah-master-ibu-companion'].forEach(function (selId) {
+            const sel = document.getElementById(selId);
+            if (!sel) return;
+            sel.value = '';
+            sel._mbgSelectedData = null;
+            sel.dataset.mbgMasterApplied = '';
+            delete sel.dataset.mbgPrevDusun;
+            if (window.jQuery && window.jQuery(sel).data('select2')) {
+                window.jQuery(sel).select2('close');
+            }
+            syncSelect2Visual(sel);
+        });
+
+        toggleMasterCancelButton('tambah-master-ibu-main-cancel-btn', false);
+        toggleMasterCancelButton('tambah-master-ibu-companion-cancel-btn', false);
+        renderMasterMainActiveStatus('', '');
+
+        modalEl.querySelectorAll('input').forEach(function (inp) {
+            if (inp._flatpickr && window.mbgDateUtils) {
+                window.mbgDateUtils.setDateInputValue(inp, '');
+            }
+        });
+        modalEl.querySelectorAll('select.select2-hidden-accessible').forEach(function (sel) {
+            syncSelect2Visual(sel);
+        });
+
+        ['tambah-nik', 'tambah-nik-anak', 'tambah-nik-ibu'].forEach(function (inputId) {
+            const inp = document.getElementById(inputId);
+            if (inp) updateNikCounter(inp, inputId + '-counter');
+        });
+
+        [
+            'tambah-age-hint',
+            'tambah-nik-hint',
+            'tambah-nik-master-hint',
+            'tambah-hpht-hint',
+            'tambah-nik-anak-hint',
+            'tambah-child-age-hint',
+            'tambah-ibu-age-hint',
+            'tambah-nik-ibu-hint',
+            'tambah-nik-ibu-master-hint'
+        ].forEach(clearElContent);
+
+        Object.keys(mbgNikLookupTimers).forEach(function (key) {
+            if (key.indexOf('tambah:') === 0) {
+                clearTimeout(mbgNikLookupTimers[key]);
+                if (mbgNikLookupControllers[key]) {
+                    mbgNikLookupControllers[key].abort();
+                }
+            }
+        });
+    }
+
+    function cancelTambahModal() {
+        resetTambahModal();
+        closeModal('modal-tambah');
+    }
+
+    function applyManualMasterSync(prefix, role, item) {
+        if (!item) return;
+        if (role === 'main') {
+            const namaEl = document.getElementById(prefix + '-nama');
+            const dobEl = document.getElementById(prefix + '-tanggal-lahir');
+            const jkEl = document.getElementById(prefix + '-jenis-kelamin');
+            const dusunEl = document.getElementById(prefix + '-dusun-id');
+
+            if (namaEl && item.nama) namaEl.value = item.nama;
+            if (dobEl && item.tanggal_lahir) {
+                if (window.mbgDateUtils) window.mbgDateUtils.setDateInputValue(dobEl, item.tanggal_lahir);
+                else dobEl.value = item.tanggal_lahir;
+            }
+            if (jkEl) {
+                jkEl.value = 'P';
+                syncSelect2Visual(jkEl);
+            }
+            if (dusunEl && item.dusun_id != null) {
+                dusunEl.value = String(item.dusun_id);
+                syncSelect2Visual(dusunEl);
+            }
+            validatePenerimaHints(prefix);
+            const hint = document.getElementById(prefix + '-nik-master-hint');
+            if (hint) {
+                hint.textContent = '';
+                hint.className = 'fs-8 mt-1 text-success fw-semibold';
+                hint.textContent = '✓ Data ibu disinkronkan dari Master Ibu: ' + item.nama + '.';
+            }
+            return;
+        }
+
+        const namaIbuEl = document.getElementById(prefix + '-nama-ibu');
+        const dobIbuEl = document.getElementById(prefix + '-tanggal-lahir-ibu');
+        if (namaIbuEl && item.nama) namaIbuEl.value = item.nama;
+        if (dobIbuEl && item.tanggal_lahir) {
+            if (window.mbgDateUtils) window.mbgDateUtils.setDateInputValue(dobIbuEl, item.tanggal_lahir);
+            else dobIbuEl.value = item.tanggal_lahir;
+        }
+        validateMotherNikHint(prefix);
+        const hint = document.getElementById(prefix + '-nik-ibu-master-hint');
+        if (hint) {
+            hint.textContent = '';
+            hint.className = 'fs-8 mt-1 text-success fw-semibold';
+            hint.textContent = '✓ Terhubung & disinkronkan dengan Master Ibu: ' + item.nama + ' (tidak akan duplikat).';
+        }
+    }
+
+    function scheduleManualNikLookup(prefix, role) {
+        const key = prefix + ':' + role;
+        const inputId = role === 'main' ? (prefix + '-nik') : (prefix + '-nik-ibu');
+        const hintId = role === 'main' ? (prefix + '-nik-master-hint') : (prefix + '-nik-ibu-master-hint');
+        const inputEl = document.getElementById(inputId);
+        const hintEl = document.getElementById(hintId);
+        if (!inputEl || !hintEl) return;
+
+        if (mbgNikLookupTimers[key]) {
+            clearTimeout(mbgNikLookupTimers[key]);
+        }
+        if (mbgNikLookupControllers[key]) {
+            mbgNikLookupControllers[key].abort();
+            delete mbgNikLookupControllers[key];
+        }
+
+        const nikVal = (inputEl.value || '').trim();
+        if (!/^\d{16}$/.test(nikVal)) {
+            clearElContent(hintId);
+            return;
+        }
+
+        const kategoriKode = "{{ $kategori->kode }}";
+        const isMotherCategory = kategoriKode === 'bumil' || kategoriKode === 'busui';
+
+        mbgNikLookupTimers[key] = setTimeout(function () {
+            if (!window.fetch) return;
+            const controller = new AbortController();
+            mbgNikLookupControllers[key] = controller;
+            const url = mbgMasterIbuSearchBaseUrl + '?exact_nik=1&context=' + encodeURIComponent(role) + '&q=' + encodeURIComponent(nikVal);
+
+            fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                signal: controller.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+            })
+            .then(function (resp) {
+                if (!resp.ok) return null;
+                return resp.json();
+            })
+            .then(function (payload) {
+                if (!payload || (inputEl.value || '').trim() !== nikVal) return;
+                hintEl.textContent = '';
+
+                if (role === 'main') {
+                    if (payload.active_recipient) {
+                        const act = payload.active_recipient;
+                        const dusunPart = act.dusun ? ' (' + act.dusun + ')' : '';
+                        hintEl.className = 'fs-8 mt-1 p-2 rounded bg-light-danger text-danger fw-semibold';
+                        hintEl.textContent = isMotherCategory
+                            ? '⚠ NIK ini sudah terdaftar aktif di ' + act.kategori + dusunPart + '. Gunakan "Pindah Kategori" jika naik tahap, atau daftarkan anak ke-2 ke Batita saat usia ≥ 6 bln.'
+                            : '⚠ NIK ini sudah terdaftar aktif di ' + act.kategori + dusunPart + ' (tidak bisa didaftarkan ganda).';
+                        return;
+                    }
+
+                    if (isMotherCategory && payload.exact) {
+                        const item = payload.exact;
+                        const tglText = item.tanggal_lahir_label ? ' (' + item.tanggal_lahir_label + ')' : '';
+                        hintEl.className = 'fs-8 mt-1 p-2 rounded bg-light-primary text-gray-800 fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2';
+                        const span = document.createElement('span');
+                        span.textContent = 'ℹ NIK sudah ada di Master Ibu: ' + item.nama + tglText + '.';
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'btn btn-sm btn-primary py-1 px-2 fs-8';
+                        btn.textContent = 'Pakai data Master';
+                        btn.addEventListener('click', function () {
+                            applyManualMasterSync(prefix, 'main', item);
+                        });
+                        hintEl.appendChild(span);
+                        hintEl.appendChild(btn);
+                        return;
+                    }
+
+                    hintEl.className = 'fs-8 mt-1';
+                    return;
+                }
+
+                // Companion (Batita / Balita)
+                if (payload.exact) {
+                    const item = payload.exact;
+                    const namaIbuEl = document.getElementById(prefix + '-nama-ibu');
+                    const dobIbuEl = document.getElementById(prefix + '-tanggal-lahir-ibu');
+                    const curNama = namaIbuEl ? namaIbuEl.value.trim().toUpperCase() : '';
+                    const curDob = dobIbuEl ? dobIbuEl.value.trim() : '';
+                    const sameNama = curNama !== '' && curNama === (item.nama || '').trim().toUpperCase();
+                    const sameDob = !item.tanggal_lahir || curDob === item.tanggal_lahir;
+
+                    if (sameNama && sameDob) {
+                        hintEl.className = 'fs-8 mt-1 text-success fw-semibold';
+                        hintEl.textContent = '✓ Terhubung dengan Master Ibu: ' + item.nama + ' (tidak akan duplikat).';
+                    } else {
+                        const tglText = item.tanggal_lahir_label ? ' (' + item.tanggal_lahir_label + ')' : '';
+                        hintEl.className = 'fs-8 mt-1 p-2 rounded bg-light-primary text-gray-800 fw-semibold d-flex flex-wrap align-items-center justify-content-between gap-2';
+                        const span = document.createElement('span');
+                        span.textContent = 'ℹ NIK sudah ada di Master Ibu: ' + item.nama + tglText + ' (tidak akan duplikat).';
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'btn btn-sm btn-primary py-1 px-2 fs-8';
+                        btn.textContent = 'Sinkronkan dari Master';
+                        btn.addEventListener('click', function () {
+                            applyManualMasterSync(prefix, 'companion', item);
+                        });
+                        hintEl.appendChild(span);
+                        hintEl.appendChild(btn);
+                    }
+                    return;
+                }
+
+                hintEl.className = 'fs-8 mt-1';
+            })
+            .catch(function () {});
+        }, 220);
+    }
+
+    function syncSelect2Visual(selectEl) {
+        if (!selectEl) return;
+        if (window.mbgRefreshSelect2Visual) {
+            window.mbgRefreshSelect2Visual(selectEl);
+        }
+    }
+
+    function resolveSelectedMasterIbu(select) {
+        if (!select || !select.value) return null;
+        const valStr = String(select.value);
+
+        if (select._mbgSelectedData && String(select._mbgSelectedData.id) === valStr) {
+            if (select._mbgSelectedData.nama || select._mbgSelectedData.nik) {
+                return select._mbgSelectedData;
+            }
+        }
+
+        let opt = null;
+        for (let i = 0; i < select.options.length; i++) {
+            if (String(select.options[i].value) === valStr) {
+                opt = select.options[i];
+                break;
+            }
+        }
+        if (!opt && select.selectedIndex >= 0) {
+            opt = select.options[select.selectedIndex];
+        }
+        if (!opt) return null;
+
+        const nama = opt.dataset.nama || '';
+        const nik = opt.dataset.nik || '';
+        const tgl = opt.dataset.tgl || '';
+        const dusun = opt.dataset.dusun || '';
+        const activeKategori = opt.dataset.activeKategori || '';
+        const activeDusun = opt.dataset.activeDusun || '';
+        if (!nama && !nik) return null;
+
+        return {
+            id: valStr,
+            nama: nama,
+            nik: nik,
+            tgl: tgl,
+            dusun: dusun,
+            activeKategori: activeKategori,
+            activeDusun: activeDusun
+        };
+    }
+
+    function toggleMasterCancelButton(btnId, show) {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        btn.classList.toggle('d-none', !show);
+    }
+
+    function clearMasterIbuMainFields(select) {
+        const namaEl = document.getElementById('tambah-nama');
+        const nikEl = document.getElementById('tambah-nik');
+        const dobEl = document.getElementById('tambah-tanggal-lahir');
+        const dusunEl = document.getElementById('tambah-dusun-id');
+
+        if (namaEl) namaEl.value = '';
+        if (nikEl) {
+            nikEl.value = '';
+            updateNikCounter(nikEl, 'tambah-nik-counter');
+        }
+        if (dobEl) {
+            if (window.mbgDateUtils) {
+                window.mbgDateUtils.setDateInputValue(dobEl, '');
+            } else {
+                dobEl.value = '';
+            }
+        }
+        if (dusunEl && select && select.dataset.mbgPrevDusun) {
+            dusunEl.value = select.dataset.mbgPrevDusun;
+            syncSelect2Visual(dusunEl);
+        }
+        if (select) {
+            select.dataset.mbgMasterApplied = '';
+            delete select.dataset.mbgPrevDusun;
+        }
+        toggleMasterCancelButton('tambah-master-ibu-main-cancel-btn', false);
+        renderMasterMainActiveStatus('', '');
+        clearElContent('tambah-nik-master-hint');
+        validatePenerimaHints('tambah');
+    }
+
+    function cancelMasterIbuMain() {
+        const select = document.getElementById('tambah-master-ibu-main');
+        if (select) {
+            select.value = '';
+            select._mbgSelectedData = null;
+            if (window.jQuery && window.jQuery(select).data('select2')) {
+                window.jQuery(select).select2('close');
+            }
+            syncSelect2Visual(select);
+        }
+        clearMasterIbuMainFields(select);
+    }
+
     function applyMasterIbuToMain(select) {
-        if (!select || !select.value) return;
-        const opt = select.options[select.selectedIndex];
-        if (!opt) return;
+        if (!select) return;
+        if (!select.value) {
+            if (select.dataset.mbgMasterApplied === '1') {
+                clearMasterIbuMainFields(select);
+            } else {
+                toggleMasterCancelButton('tambah-master-ibu-main-cancel-btn', false);
+                renderMasterMainActiveStatus('', '');
+            }
+            return;
+        }
+
+        const data = resolveSelectedMasterIbu(select);
+        if (!data) return;
 
         const namaEl = document.getElementById('tambah-nama');
         const nikEl = document.getElementById('tambah-nik');
@@ -1853,38 +2248,113 @@
         const jkEl = document.getElementById('tambah-jenis-kelamin');
         const dusunEl = document.getElementById('tambah-dusun-id');
 
-        if (namaEl && opt.dataset.nama) namaEl.value = opt.dataset.nama;
-        if (nikEl && opt.dataset.nik) {
-            nikEl.value = opt.dataset.nik;
+        if (dusunEl && select.dataset.mbgMasterApplied !== '1') {
+            select.dataset.mbgPrevDusun = dusunEl.value || '';
+        }
+
+        if (namaEl && data.nama) namaEl.value = data.nama;
+        if (nikEl && data.nik) {
+            nikEl.value = data.nik;
             updateNikCounter(nikEl, 'tambah-nik-counter');
         }
-        if (dobEl && opt.dataset.tgl) dobEl.value = opt.dataset.tgl;
-        if (jkEl) jkEl.value = 'P';
-        if (dusunEl && opt.dataset.dusun) dusunEl.value = opt.dataset.dusun;
+        if (dobEl) {
+            if (window.mbgDateUtils) {
+                window.mbgDateUtils.setDateInputValue(dobEl, data.tgl || '');
+            } else {
+                dobEl.value = data.tgl || '';
+            }
+        }
+        if (jkEl) {
+            jkEl.value = 'P';
+            syncSelect2Visual(jkEl);
+        }
+        if (dusunEl && data.dusun) {
+            dusunEl.value = data.dusun;
+            syncSelect2Visual(dusunEl);
+        }
 
-        const modalEl = document.getElementById('modal-tambah');
-        if (modalEl && window.mbgSyncFormWidgets) window.mbgSyncFormWidgets(modalEl);
+        select.dataset.mbgMasterApplied = '1';
+        toggleMasterCancelButton('tambah-master-ibu-main-cancel-btn', true);
+        renderMasterMainActiveStatus(data.activeKategori || '', data.activeDusun || '');
+        clearElContent('tambah-nik-master-hint');
         validatePenerimaHints('tambah');
     }
 
+    function clearMasterIbuCompanionFields(select, prefix) {
+        const namaEl = document.getElementById(prefix + '-nama-ibu');
+        const nikEl = document.getElementById(prefix + '-nik-ibu');
+        const dobEl = document.getElementById(prefix + '-tanggal-lahir-ibu');
+        const orig = (prefix === 'edit' && select && select._mbgOriginalMother)
+            ? select._mbgOriginalMother
+            : { nama: '', nik: '', tgl: '' };
+
+        if (namaEl) namaEl.value = orig.nama || '';
+        if (nikEl) {
+            nikEl.value = orig.nik || '';
+            updateNikCounter(nikEl, prefix + '-nik-ibu-counter');
+        }
+        if (dobEl) {
+            if (window.mbgDateUtils) {
+                window.mbgDateUtils.setDateInputValue(dobEl, orig.tgl || '');
+            } else {
+                dobEl.value = orig.tgl || '';
+            }
+        }
+        if (select) {
+            select.dataset.mbgMasterApplied = '';
+        }
+        toggleMasterCancelButton(prefix + '-master-ibu-companion-cancel-btn', false);
+        clearElContent(prefix + '-nik-ibu-master-hint');
+        validateMotherNikHint(prefix);
+    }
+
+    function cancelMasterIbuCompanion(prefix) {
+        const select = document.getElementById(prefix + '-master-ibu-companion');
+        if (select) {
+            select.value = '';
+            select._mbgSelectedData = null;
+            if (window.jQuery && window.jQuery(select).data('select2')) {
+                window.jQuery(select).select2('close');
+            }
+            syncSelect2Visual(select);
+        }
+        clearMasterIbuCompanionFields(select, prefix);
+    }
+
     function applyMasterIbuToCompanion(select, prefix) {
-        if (!select || !select.value) return;
-        const opt = select.options[select.selectedIndex];
-        if (!opt) return;
+        if (!select) return;
+        if (!select.value) {
+            if (select.dataset.mbgMasterApplied === '1') {
+                clearMasterIbuCompanionFields(select, prefix);
+            } else {
+                toggleMasterCancelButton(prefix + '-master-ibu-companion-cancel-btn', false);
+            }
+            return;
+        }
+
+        const data = resolveSelectedMasterIbu(select);
+        if (!data) return;
 
         const namaEl = document.getElementById(prefix + '-nama-ibu');
         const nikEl = document.getElementById(prefix + '-nik-ibu');
         const dobEl = document.getElementById(prefix + '-tanggal-lahir-ibu');
 
-        if (namaEl && opt.dataset.nama) namaEl.value = opt.dataset.nama;
-        if (nikEl && opt.dataset.nik) {
-            nikEl.value = opt.dataset.nik;
+        if (namaEl && data.nama) namaEl.value = data.nama;
+        if (nikEl && data.nik) {
+            nikEl.value = data.nik;
             updateNikCounter(nikEl, prefix + '-nik-ibu-counter');
         }
-        if (dobEl) dobEl.value = opt.dataset.tgl || '';
+        if (dobEl) {
+            if (window.mbgDateUtils) {
+                window.mbgDateUtils.setDateInputValue(dobEl, data.tgl || '');
+            } else {
+                dobEl.value = data.tgl || '';
+            }
+        }
 
-        const modalEl = document.getElementById('modal-' + prefix);
-        if (modalEl && window.mbgSyncFormWidgets) window.mbgSyncFormWidgets(modalEl);
+        select.dataset.mbgMasterApplied = '1';
+        toggleMasterCancelButton(prefix + '-master-ibu-companion-cancel-btn', true);
+        clearElContent(prefix + '-nik-ibu-master-hint');
         validateMotherNikHint(prefix);
     }
 
@@ -2046,7 +2516,23 @@
         if (editLilaAnak) editLilaAnak.value = data.lila_anak || '';
 
         const editMasterIbu = document.getElementById('edit-master-ibu-companion');
-        if (editMasterIbu) editMasterIbu.value = '';
+        const hasOriginalMother = !!(data.nama_ibu || data.nik_ibu || data.tanggal_lahir_ibu);
+        if (editMasterIbu) {
+            editMasterIbu.value = '';
+            editMasterIbu._mbgSelectedData = null;
+            editMasterIbu.dataset.mbgMasterApplied = '';
+            editMasterIbu._mbgOriginalMother = {
+                nama: data.nama_ibu || '',
+                nik: data.nik_ibu || '',
+                tgl: data.tanggal_lahir_ibu || ''
+            };
+        }
+        const editCancelBtn = document.getElementById('edit-master-ibu-companion-cancel-btn');
+        if (editCancelBtn) {
+            editCancelBtn.innerHTML = '<i class="bi bi-x-circle me-1"></i>' + (hasOriginalMother ? 'Batal &amp; Kembalikan' : 'Batal pakai Master');
+        }
+        toggleMasterCancelButton('edit-master-ibu-companion-cancel-btn', false);
+        clearElContent('edit-nik-ibu-master-hint');
         const editNamaIbu = document.getElementById('edit-nama-ibu');
         if (editNamaIbu) editNamaIbu.value = data.nama_ibu || '';
         const editTglIbu = document.getElementById('edit-tanggal-lahir-ibu');

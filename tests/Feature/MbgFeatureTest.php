@@ -1307,6 +1307,58 @@ class MbgFeatureTest extends TestCase
         $this->assertDatabaseMissing('master_ibu', ['id' => $ibuLain->id]);
     }
 
+    public function test_master_ibu_search_active_status_exact_nik_and_spaced_query(): void
+    {
+        $dusunLain = Dusun::create(['nama' => 'Dusun Timur Uji']);
+        $petugasKrajan = User::where('email', 'krajan@posyandu.id')->firstOrFail();
+
+        // Ambil fixture Busui yang aktif di Dusun Krajan
+        $busui = Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'busui'))->firstOrFail();
+        $spacedNik = trim(chunk_split($busui->nik, 4, ' '));
+
+        // 1. Search context=main menampilkan status [Aktif: Ibu Menyusui], id string, dan cocok dengan NIK berspasi
+        $resMain = $this->actingAs($this->admin)->getJson('/master-ibu/search?context=main&q=' . urlencode($spacedNik));
+        $resMain->assertStatus(200);
+        $first = $resMain->json('results.0');
+        $this->assertNotNull($first);
+        $this->assertIsString($first['id']);
+        $this->assertSame($busui->nik, $first['nik']);
+        $this->assertSame('Ibu Menyusui', $first['active_kategori']);
+        $this->assertStringContainsString('[Aktif: Ibu Menyusui]', $first['text']);
+
+        // 2. Search tanpa context=main (untuk Batita/Balita) tidak memunculkan badge [Aktif:] di label teks
+        $resComp = $this->actingAs($this->admin)->getJson('/master-ibu/search?q=' . urlencode($busui->nik));
+        $resComp->assertStatus(200);
+        $this->assertStringNotContainsString('[Aktif:', $resComp->json('results.0.text'));
+
+        // 3. Exact NIK lookup (16 digit) mengembalikan exact Master Ibu + status aktif penerima
+        $resExact = $this->actingAs($this->admin)->getJson('/master-ibu/search?exact_nik=1&context=main&q=' . $busui->nik);
+        $resExact->assertStatus(200)
+            ->assertJsonPath('exact.nik', $busui->nik)
+            ->assertJsonPath('active_recipient.kategori', 'Ibu Menyusui')
+            ->assertJsonPath('active_recipient.same_dusun', true);
+
+        // 4. Privasi lintas dusun: Petugas Dusun Krajan mengecek NIK aktif milik dusun lain tidak membocorkan nama/dusun lain
+        $bumilKat = KategoriPenerima::where('kode', 'bumil')->firstOrFail();
+        $otherNik = '3513145506930099';
+        Penerima::create([
+            'dusun_id' => $dusunLain->id,
+            'kategori_id' => $bumilKat->id,
+            'nik' => $otherNik,
+            'nama' => 'IBU DUSUN TIMUR',
+            'tanggal_lahir' => '1993-06-15',
+            'jenis_kelamin' => 'P',
+        ]);
+        MasterIbu::syncFromData($dusunLain->id, $otherNik, 'IBU DUSUN TIMUR', '1993-06-15');
+
+        $resCross = $this->actingAs($petugasKrajan)->getJson('/master-ibu/search?exact_nik=1&context=main&q=' . $otherNik);
+        $resCross->assertStatus(200)
+            ->assertJsonPath('exact', null)
+            ->assertJsonPath('active_recipient.kategori', 'Ibu Hamil')
+            ->assertJsonPath('active_recipient.dusun', 'dusun lain')
+            ->assertJsonPath('active_recipient.same_dusun', false);
+    }
+
     public function test_public_portal_lookup_masks_sensitive_data_and_requires_exact_nik(): void
     {
         // 1. Guest langsung melihat portal resmi di root (/), /cakupan, /panduan tanpa login (serta redirect 301 tautan lama /cek & /portal)

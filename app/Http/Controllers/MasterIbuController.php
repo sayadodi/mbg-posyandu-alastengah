@@ -75,40 +75,117 @@ class MasterIbuController extends Controller
     }
 
     /**
-     * Endpoint pencarian ringan untuk Select2 AJAX (skalabel hingga puluhan ribu data Master Ibu).
+     * Endpoint pencarian ringan untuk Select2 AJAX & cek cepat 16 digit NIK Master Ibu.
      */
     public function search(Request $request): JsonResponse
     {
         $user = $request->user();
         $scopedDusunId = $user->isPetugasDusun() ? ($user->dusun_id ?? -1) : null;
         $q = trim((string) $request->query('q', ''));
+        $context = (string) $request->query('context', '');
+        $exactNikMode = $request->query('exact_nik') === '1';
 
-        $items = MasterIbu::query()
+        if ($exactNikMode) {
+            $cleanNik = preg_replace('/\D/', '', $q);
+            if (strlen($cleanNik) !== 16) {
+                return response()->json([
+                    'results' => [],
+                    'exact' => null,
+                    'active_recipient' => null,
+                ]);
+            }
+
+            $ibu = MasterIbu::query()
+                ->select(['id', 'dusun_id', 'nik', 'nama', 'tanggal_lahir'])
+                ->when($scopedDusunId !== null, fn ($query) => $query->where('dusun_id', $scopedDusunId))
+                ->where('nik', $cleanNik)
+                ->first();
+
+            $active = Penerima::with(['kategori:id,kode,nama', 'dusun:id,nama'])
+                ->where('nik', $cleanNik)
+                ->first(['id', 'dusun_id', 'kategori_id', 'nik']);
+
+            $activeInfo = null;
+            if ($active) {
+                $sameDusun = $scopedDusunId === null || (int) $active->dusun_id === $scopedDusunId;
+                $activeInfo = [
+                    'kategori' => $active->kategori?->nama ?? 'Penerima',
+                    'dusun' => $sameDusun ? ($active->dusun?->nama ?? '') : 'dusun lain',
+                    'same_dusun' => $sameDusun,
+                ];
+            }
+
+            $exactItem = null;
+            if ($ibu) {
+                $tglYmd = $ibu->tanggal_lahir?->format('Y-m-d') ?? '';
+                $tglLabel = $ibu->tanggal_lahir ? ' (' . $ibu->tanggal_lahir->format('d/m/Y') . ')' : '';
+                $activeBadge = ($context === 'main' && $activeInfo) ? " [Aktif: {$activeInfo['kategori']}]" : '';
+
+                $exactItem = [
+                    'id' => (string) $ibu->id,
+                    'text' => "{$ibu->nama} — {$ibu->nik}{$tglLabel}{$activeBadge}",
+                    'nama' => $ibu->nama,
+                    'nik' => $ibu->nik,
+                    'tanggal_lahir' => $tglYmd,
+                    'tanggal_lahir_label' => $ibu->tanggal_lahir?->format('d/m/Y') ?? '',
+                    'dusun_id' => $ibu->dusun_id,
+                    'active_kategori' => $activeInfo['kategori'] ?? '',
+                    'active_dusun' => $activeInfo['dusun'] ?? '',
+                ];
+            }
+
+            return response()->json([
+                'results' => $exactItem ? [$exactItem] : [],
+                'exact' => $exactItem,
+                'active_recipient' => $activeInfo,
+            ]);
+        }
+
+        $rows = MasterIbu::query()
             ->select(['id', 'dusun_id', 'nik', 'nama', 'tanggal_lahir'])
             ->when($scopedDusunId !== null, fn ($query) => $query->where('dusun_id', $scopedDusunId))
             ->when($q !== '', function ($query) use ($q) {
                 $escaped = addcslashes($q, '%_\\');
-                $query->where(function ($sub) use ($escaped) {
+                $cleanDigits = preg_replace('/\D/', '', $q);
+                $query->where(function ($sub) use ($escaped, $cleanDigits, $q) {
                     $sub->where('nama', 'like', "%{$escaped}%")
                         ->orWhere('nik', 'like', "%{$escaped}%");
+                    if ($cleanDigits !== '' && $cleanDigits !== $q) {
+                        $sub->orWhere('nik', 'like', "%{$cleanDigits}%");
+                    }
                 });
             })
             ->orderBy('nama')
             ->limit(25)
-            ->get()
-            ->map(function (MasterIbu $ibu) {
-                $tglYmd = $ibu->tanggal_lahir?->format('Y-m-d') ?? '';
-                $tglLabel = $ibu->tanggal_lahir ? ' (' . $ibu->tanggal_lahir->format('d/m/Y') . ')' : '';
+            ->get();
 
-                return [
-                    'id' => $ibu->id,
-                    'text' => "{$ibu->nama} — {$ibu->nik}{$tglLabel}",
-                    'nama' => $ibu->nama,
-                    'nik' => $ibu->nik,
-                    'tanggal_lahir' => $tglYmd,
-                    'dusun_id' => $ibu->dusun_id,
-                ];
-            });
+        $activeByNik = $rows->isEmpty()
+            ? collect()
+            : Penerima::with(['kategori:id,kode,nama', 'dusun:id,nama'])
+                ->whereIn('nik', $rows->pluck('nik'))
+                ->get(['id', 'dusun_id', 'kategori_id', 'nik'])
+                ->keyBy('nik');
+
+        $items = $rows->map(function (MasterIbu $ibu) use ($activeByNik, $context, $scopedDusunId) {
+            $tglYmd = $ibu->tanggal_lahir?->format('Y-m-d') ?? '';
+            $tglLabel = $ibu->tanggal_lahir ? ' (' . $ibu->tanggal_lahir->format('d/m/Y') . ')' : '';
+            $active = $activeByNik->get($ibu->nik);
+            $activeKategori = $active?->kategori?->nama ?? '';
+            $sameDusun = ! $active || $scopedDusunId === null || (int) $active->dusun_id === $scopedDusunId;
+            $activeDusun = $active ? ($sameDusun ? ($active->dusun?->nama ?? '') : 'dusun lain') : '';
+            $activeBadge = ($context === 'main' && $activeKategori !== '') ? " [Aktif: {$activeKategori}]" : '';
+
+            return [
+                'id' => (string) $ibu->id,
+                'text' => "{$ibu->nama} — {$ibu->nik}{$tglLabel}{$activeBadge}",
+                'nama' => $ibu->nama,
+                'nik' => $ibu->nik,
+                'tanggal_lahir' => $tglYmd,
+                'dusun_id' => $ibu->dusun_id,
+                'active_kategori' => $activeKategori,
+                'active_dusun' => $activeDusun,
+            ];
+        });
 
         return response()->json(['results' => $items]);
     }
