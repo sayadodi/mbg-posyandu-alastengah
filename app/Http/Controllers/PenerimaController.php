@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Dusun;
 use App\Models\KategoriPenerima;
 use App\Models\MasterIbu;
@@ -156,6 +157,12 @@ class PenerimaController extends Controller
             throw $e;
         }
 
+        ActivityLog::record(
+            'penerima.create',
+            "Menambahkan 1 data {$kategoriModel->nama}",
+            (int) $validated['dusun_id']
+        );
+
         $redirect = redirect()
             ->route('penerima.index', ['kategori' => $kategori])
             ->with('success', "Data {$kategoriModel->nama} berhasil ditambahkan.");
@@ -216,6 +223,12 @@ class PenerimaController extends Controller
             }
             throw $e;
         }
+
+        ActivityLog::record(
+            'penerima.update',
+            "Memperbarui 1 data {$kategoriModel->nama}",
+            (int) $penerima->dusun_id
+        );
 
         $redirect = redirect()
             ->route('penerima.index', ['kategori' => $kategori])
@@ -416,6 +429,12 @@ class PenerimaController extends Controller
             $this->syncMasterIbuFromPenerima($penerima->fresh(), $targetKategori->kode);
         });
 
+        ActivityLog::record(
+            'penerima.move',
+            "Memindahkan 1 data dari {$sourceKategori->nama} ke {$targetKategori->nama}",
+            (int) $penerima->dusun_id
+        );
+
         $redirect = redirect()
             ->route('penerima.index', ['kategori' => $kategori])
             ->with('success', "Data {$penerima->nama} berhasil dipindahkan dari {$sourceKategori->nama} ke {$targetKategori->nama}.");
@@ -438,8 +457,10 @@ class PenerimaController extends Controller
         abort_unless($penerima->kategori_id === $kategoriModel->id, 404);
 
         $nama = $penerima->nama;
+        $dusunId = (int) $penerima->dusun_id;
         $penerima->delete();
         PortalController::clearPublicStatsCache();
+        ActivityLog::record('penerima.delete', "Menghapus 1 data {$kategoriModel->nama}", $dusunId);
 
         return redirect()
             ->route('penerima.index', ['kategori' => $kategori])
@@ -532,6 +553,11 @@ class PenerimaController extends Controller
             }
         });
         PortalController::clearPublicStatsCache();
+        ActivityLog::record(
+            'penerima.bulk_delete',
+            "Menghapus massal {$deletedCount} data {$kategoriModel->nama} (mode: {$mode})",
+            $scopedDusunId ?? ($request->filled('dusun_id') ? (int) $request->input('dusun_id') : null)
+        );
 
         return redirect()
             ->route('penerima.index', ['kategori' => $kategori])
@@ -662,6 +688,12 @@ class PenerimaController extends Controller
         if ($tempFilePath && is_file($tempFilePath)) {
             @unlink($tempFilePath);
         }
+
+        ActivityLog::record(
+            'penerima.import',
+            "Import Excel ({$kategoriModel->nama}): {$result['message']}",
+            (int) $targetDusunId
+        );
 
         $redirect = redirect()
             ->route('penerima.index', ['kategori' => $kategori])

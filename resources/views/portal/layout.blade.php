@@ -60,8 +60,16 @@
                 <a href="{{ route('portal.cakupan') }}" class="portal-nav-link {{ request()->routeIs('portal.cakupan') ? 'is-active' : '' }}">Data Cakupan</a>
                 <a href="{{ route('portal.panduan') }}" class="portal-nav-link {{ request()->routeIs('portal.panduan') ? 'is-active' : '' }}">Panduan</a>
                 @auth
-                    <a href="{{ route('dashboard') }}" data-no-partial class="portal-btn-outline">
-                        Dashboard Petugas
+                    @php
+                        $portalDashUrl = (auth()->user()->isDeveloper() && ! auth()->user()->hasDeveloperFullAccess())
+                            ? route('dev.monitor')
+                            : route('dashboard');
+                        $portalDashLabel = (auth()->user()->isDeveloper() && ! auth()->user()->hasDeveloperFullAccess())
+                            ? 'Panel Developer'
+                            : 'Dashboard Petugas';
+                    @endphp
+                    <a href="{{ $portalDashUrl }}" data-no-partial class="portal-btn-outline">
+                        {{ $portalDashLabel }}
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                     </a>
                 @else
@@ -89,7 +97,7 @@
                 <a href="{{ route('portal.cakupan') }}" class="{{ request()->routeIs('portal.cakupan') ? 'is-active' : '' }}">Data Cakupan</a>
                 <a href="{{ route('portal.panduan') }}" class="{{ request()->routeIs('portal.panduan') ? 'is-active' : '' }}">Panduan</a>
                 @auth
-                    <a href="{{ route('dashboard') }}" data-no-partial class="portal-btn-outline">Dashboard Petugas &rarr;</a>
+                    <a href="{{ $portalDashUrl }}" data-no-partial class="portal-btn-outline">{{ $portalDashLabel }} &rarr;</a>
                 @else
                     <a href="{{ route('login') }}" data-no-partial class="portal-btn-outline">Masuk Petugas &rarr;</a>
                 @endauth
@@ -117,7 +125,7 @@
             </div>
             <div>
                 @auth
-                    <a href="{{ route('dashboard') }}" data-no-partial class="portal-btn-outline">Dashboard Petugas &rarr;</a>
+                    <a href="{{ $portalDashUrl }}" data-no-partial class="portal-btn-outline">{{ $portalDashLabel }} &rarr;</a>
                 @else
                     <a href="{{ route('login') }}" data-no-partial class="portal-btn-outline">Masuk Petugas &rarr;</a>
                 @endauth
@@ -238,6 +246,27 @@
                 });
             }
 
+            function fetchPortalPartialWithStatus(url, signal) {
+                return fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    signal: signal,
+                    headers: {
+                        'X-MBG-Partial': '1',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(function (res) {
+                    if (!res.ok) {
+                        var httpErr = new Error('HTTP ' + res.status);
+                        httpErr.httpStatus = res.status;
+                        throw httpErr;
+                    }
+                    return res.text().then(function (html) {
+                        return { html: html, finalUrl: res.url || url };
+                    });
+                });
+            }
+
             function prefetch(url) {
                 var key = normalizePath(url);
                 var now = Date.now();
@@ -292,9 +321,17 @@
                     return;
                 }
 
+                if (navigator.onLine === false && window.mbgNetworkGuard) {
+                    window.mbgNetworkGuard.show({
+                        mode: 'offline',
+                        retry: function () { navigatePortal(url, pushHistory); }
+                    });
+                    return;
+                }
+
                 activeCtrl = new AbortController();
                 setLoading(true);
-                fetchPortalPartial(url, activeCtrl.signal)
+                fetchPortalPartialWithStatus(url, activeCtrl.signal)
                     .then(function (res) {
                         cache.set(key, { time: Date.now(), promise: Promise.resolve(res) });
                         renderPartial(res, pushHistory);
@@ -302,6 +339,23 @@
                     .catch(function (err) {
                         if (err && err.name === 'AbortError') return;
                         setLoading(false);
+                        if (window.mbgNetworkGuard) {
+                            if (navigator.onLine === false || !err || !err.httpStatus) {
+                                window.mbgNetworkGuard.show({
+                                    mode: 'offline',
+                                    retry: function () { navigatePortal(url, pushHistory); }
+                                });
+                                return;
+                            }
+                            if ([419, 429, 500, 502, 503, 504].indexOf(err.httpStatus) !== -1) {
+                                window.mbgNetworkGuard.show({
+                                    mode: 'server',
+                                    statusCode: err.httpStatus,
+                                    retry: function () { navigatePortal(url, pushHistory); }
+                                });
+                                return;
+                            }
+                        }
                         window.location.href = url;
                     });
             }
@@ -357,6 +411,7 @@
             });
         })();
     </script>
+    @include('partials.network-guard')
     <div id="portal-page-scripts">
         @stack('scripts')
     </div>

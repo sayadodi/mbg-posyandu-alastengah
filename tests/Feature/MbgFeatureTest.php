@@ -1633,5 +1633,416 @@ class MbgFeatureTest extends TestCase
             ->assertRedirect('/penerima/balita')
             ->assertSessionHas('error');
     }
+
+    public function test_interactive_telegram_backup_bot_encrypted_zip_and_schedule(): void
+    {
+        $tmpDir = storage_path('app/private/test_backups_' . bin2hex(random_bytes(4)));
+        $tmpSchedule = $tmpDir . DIRECTORY_SEPARATOR . 'schedule.json';
+        $testZipPass = 'uji-sandi-zip-rahasia-2026';
+
+        config([
+            'backup.telegram_bot_token' => '123456:TEST_TOKEN',
+            'backup.telegram_chat_id' => '999888777',
+            'backup.telegram_webhook_secret' => 'webhook-secret-uji-123',
+            'backup.zip_password' => $testZipPass,
+            'backup.retention_days' => 30,
+            'backup.storage_dir' => $tmpDir,
+            'backup.schedule_file' => $tmpSchedule,
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.telegram.org/*' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => ['message_id' => 101]], 200),
+        ]);
+
+        try {
+            // 1. Webhook menolak request tanpa / salah secret token
+            $this->postJson('/api/telegram/backup-webhook', ['message' => ['chat' => ['id' => 999888777], 'text' => '/start']])
+                ->assertStatus(403);
+
+            // 2. Chat ID tidak berwenang ditolak secara sopan tanpa membuat backup
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'message' => ['chat' => ['id' => 111222333], 'text' => '/backup'],
+                ])
+                ->assertStatus(200)
+                ->assertJson(['ok' => true]);
+
+            \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+                return str_contains($request->url(), '/sendMessage')
+                    && (string) ($request['chat_id'] ?? '') === '111222333'
+                    && str_contains((string) ($request['text'] ?? ''), 'Akses ditolak');
+            });
+
+            // 3. Perintah /start dari admin menampilkan menu interaktif Bahasa Indonesia
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'message' => ['chat' => ['id' => 999888777], 'text' => '/start'],
+                ])
+                ->assertStatus(200);
+
+            \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+                return str_contains($request->url(), '/sendMessage')
+                    && (string) ($request['chat_id'] ?? '') === '999888777'
+                    && str_contains((string) ($request['text'] ?? ''), 'Bot Backup Posyandu Desa Alastengah');
+            });
+
+            // 4. Atur jadwal otomatis via tombol inline (Mingguan -> Rabu) & /setjam 21:30
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'callback_query' => [
+                        'id' => 'cb-1',
+                        'data' => 'dow_3',
+                        'message' => ['message_id' => 55, 'chat' => ['id' => 999888777]],
+                    ],
+                ])->assertStatus(200);
+
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'message' => ['chat' => ['id' => 999888777], 'text' => '/setjam 21:30'],
+                ])->assertStatus(200);
+
+            $backupService = app(\App\Services\DatabaseBackupService::class);
+            $schedule = $backupService->getSchedule();
+            $this->assertTrue($schedule['enabled']);
+            $this->assertSame('weekly', $schedule['frequency']);
+            $this->assertSame(3, $schedule['day_of_week']);
+            $this->assertSame('21:30', $schedule['time']);
+
+            // 5. Cek logika isAutoBackupDue (Rabu 21:25 -> belum, Kamis 22:00 -> bukan hari Rabu, Rabu 21:30 -> due!)
+            $wedBefore = \Carbon\Carbon::create(2026, 12, 2, 21, 25, 0, 'Asia/Jakarta'); // Rabu
+            $thuLater = \Carbon\Carbon::create(2026, 12, 3, 22, 0, 0, 'Asia/Jakarta');  // Kamis
+            $wedDue = \Carbon\Carbon::create(2026, 12, 2, 21, 30, 0, 'Asia/Jakarta');   // Rabu
+            $this->assertFalse($backupService->isAutoBackupDue($wedBefore));
+            $this->assertFalse($backupService->isAutoBackupDue($thuLater));
+            $this->assertTrue($backupService->isAutoBackupDue($wedDue));
+
+            // 6. Tombol inline backup_now membuat ZIP terenkripsi AES-256 & mengirim dokumen ke Telegram tanpa membocorkan sandi
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'callback_query' => [
+                        'id' => 'cb-2',
+                        'data' => 'backup_now',
+                        'message' => ['message_id' => 55, 'chat' => ['id' => 999888777]],
+                    ],
+                ])->assertStatus(200);
+
+            $files = $backupService->listBackups(5);
+            $this->assertCount(1, $files);
+            $zipPath = $files[0]['path'];
+            $this->assertFileExists($zipPath);
+
+            // Verifikasi ZIP benar-benar terkunci sandi: gagal dibuka tanpa sandi, sukses dengan sandi benar!
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($zipPath) === true);
+            $this->assertFalse($zip->getFromIndex(0), 'Arsip backup harus gagal dibaca tanpa sandi ZIP.');
+            $zip->setPassword($testZipPass);
+            $sqlContent = $zip->getFromIndex(0);
+            $zip->close();
+
+            $this->assertIsString($sqlContent);
+            $this->assertStringContainsString('Backup Database MBG DataReader Posyandu Desa Alastengah', $sqlContent);
+            $this->assertStringContainsString('penerima', $sqlContent);
+
+            // Pastikan sendDocument terpanggil dan tidak pernah menampilkan teks password di caption
+            \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($testZipPass) {
+                if (! str_contains($request->url(), '/sendDocument')) {
+                    return false;
+                }
+                $body = (string) $request->body();
+
+                return str_contains($body, 'Terkunci Sandi ZIP') && ! str_contains($body, $testZipPass);
+            });
+
+            // 7. Command artisan mbg:telegram-setup mendaftarkan webhook & perintah Bahasa Indonesia
+            $this->artisan('mbg:telegram-setup', ['--url' => 'https://posyandu-alastengah.my.id'])
+                ->assertExitCode(0);
+            \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), '/setWebhook'));
+            \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), '/setMyCommands'));
+        } finally {
+            if (is_dir($tmpDir)) {
+                foreach (glob($tmpDir . DIRECTORY_SEPARATOR . '*') ?: [] as $f) {
+                    @unlink($f);
+                }
+                @rmdir($tmpDir);
+            }
+        }
+    }
+
+    public function test_custom_http_error_pages_and_network_guard_render_with_portal_theme(): void
+    {
+        // 1. Portal & Login sebagai guest memuat proteksi offline/lost-network mbgNetworkGuard
+        $this->get('/')->assertStatus(200)->assertSee('mbg-net-overlay');
+        $this->get('/login')->assertStatus(200)->assertSee('mbg-net-overlay');
+
+        // 2. Halaman 404 kustom ramah kader dengan kode HTTP & identitas Posyandu Desa Alastengah
+        $this->get('/halaman-yang-tidak-ada-uji-404')
+            ->assertStatus(404)
+            ->assertSee('Kode HTTP 404')
+            ->assertSee('Halaman Tidak Ditemukan')
+            ->assertSee('Posyandu Desa Alastengah');
+
+        // 3. Halaman 403 kustom untuk Petugas Dusun yang membuka menu khusus Super Admin
+        $petugas = User::where('email', 'krajan@posyandu.id')->firstOrFail();
+        $this->actingAs($petugas)
+            ->get('/pengaturan')
+            ->assertStatus(403)
+            ->assertSee('Kode HTTP 403')
+            ->assertSee('Anda Tidak Memiliki Akses');
+
+        // 4. Semua view error (403, 404, 419, 429, 500, 503, 4xx, 5xx) ter-render bersih tanpa error Blade
+        foreach (['403', '404', '419', '429', '500', '503', '4xx', '5xx'] as $errView) {
+            $html = view('errors.' . $errView)->render();
+            $this->assertStringContainsString('Posyandu Desa Alastengah', $html);
+            $this->assertStringContainsString('Kode HTTP', $html);
+        }
+
+        // 5. Dashboard Petugas / Super Admin juga memuat proteksi offline/lost-network mbgNetworkGuard
+        $this->actingAs($this->admin)->get('/dashboard')->assertStatus(200)->assertSee('mbg-net-overlay');
+    }
+
+    public function test_session_keep_alive_telegram_500_alert_and_activity_log(): void
+    {
+        // 1. Keep-alive endpoint butuh login & mengembalikan csrf_token baru dengan no-store
+        $this->getJson('/session/keep-alive')->assertStatus(401);
+        $keepAlive = $this->actingAs($this->admin)->getJson('/session/keep-alive');
+        $keepAlive->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonStructure(['ok', 'csrf_token']);
+
+        // 2. Aksi penting (hapus data penerima) tercatat di ActivityLog (tanpa nama/NIK warga) dan TIDAK tampil di Pengaturan Super Admin
+        $balita = Penerima::whereHas('kategori', fn ($q) => $q->where('kode', 'balita'))->firstOrFail();
+        $balitaNama = $balita->nama;
+        $this->actingAs($this->admin)
+            ->delete("/penerima/balita/{$balita->id}")
+            ->assertRedirect('/penerima/balita');
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'penerima.delete',
+            'user_id' => $this->admin->id,
+            'summary' => 'Menghapus 1 data Balita',
+        ]);
+
+        // Super Admin tidak melihat panel Audit Log di Pengaturan (khusus Developer)
+        $this->actingAs($this->admin)
+            ->get('/pengaturan')
+            ->assertStatus(200)
+            ->assertDontSee('Riwayat Aktivitas Penting');
+
+        // 3. Perintah /aktivitas & /kesehatan di Bot Telegram bekerja + notifikasi error 500 dengan deduplikasi 5 menit
+        config([
+            'backup.telegram_bot_token' => '123456:TEST_TOKEN',
+            'backup.telegram_chat_id' => '999888777',
+            'backup.telegram_webhook_secret' => 'webhook-secret-uji-456',
+            'backup.notify_errors' => true,
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.telegram.org/*' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => ['message_id' => 202]], 200),
+        ]);
+
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-456')
+            ->postJson('/api/telegram/backup-webhook', [
+                'message' => ['chat' => ['id' => 999888777], 'text' => '/aktivitas'],
+            ])
+            ->assertStatus(200);
+
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) use ($balitaNama) {
+            $txt = (string) ($request['text'] ?? '');
+
+            return str_contains($request->url(), '/sendMessage')
+                && str_contains($txt, 'Aktivitas Terakhir')
+                && str_contains($txt, 'Menghapus 1 data Balita')
+                && ! str_contains($txt, $balitaNama);
+        });
+
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-secret-uji-456')
+            ->postJson('/api/telegram/backup-webhook', [
+                'message' => ['chat' => ['id' => 999888777], 'text' => '/kesehatan'],
+            ])
+            ->assertStatus(200);
+
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+            return str_contains($request->url(), '/sendMessage')
+                && str_contains((string) ($request['text'] ?? ''), 'Kesehatan Sistem Aplikasi');
+        });
+
+        // Uji notifyServerError: error 500 dikirim 1x saja dalam jendela 5 menit, error 404 diabaikan
+        $bot = app(\App\Services\TelegramBackupBotService::class);
+        $notFoundEx = new \Symfony\Component\HttpKernel\Exception\NotFoundHttpException('Not found');
+        $bot->notifyServerError($notFoundEx);
+        $serverEx = new \RuntimeException('Koneksi simulasi gagal');
+        $bot->notifyServerError($serverEx);
+        $bot->notifyServerError($serverEx); // duplikat langsung ditahan cooldown 5 menit
+
+        $errorAlerts = collect(\Illuminate\Support\Facades\Http::recorded())
+            ->filter(fn ($pair) => str_contains((string) ($pair[0]['text'] ?? ''), 'Laporan Error Server (HTTP 500)'));
+        $this->assertCount(1, $errorAlerts);
+    }
+
+    public function test_developer_monitor_isolation_and_full_access_toggle(): void
+    {
+        // 1. Buat akun Developer via Artisan command mbg:make-developer
+        $this->artisan('mbg:make-developer', [
+            '--email' => 'dev@alastengah.test',
+            '--password' => 'DevStrong2026!',
+            '--name' => 'Developer Sistem',
+        ])->assertExitCode(0);
+
+        $dev = User::where('email', 'dev@alastengah.test')->firstOrFail();
+        $this->assertSame('developer', $dev->role);
+        $this->assertTrue($dev->isDeveloper());
+        $this->assertFalse($dev->canAccessPosyanduData());
+
+        // 2. Super Admin & Petugas Dusun mendapat 404 (tersembunyi total) saat membuka /dev/monitor, dan tidak melihat akun dev di Pengaturan
+        $this->actingAs($this->admin)->get('/dev/monitor')->assertStatus(404);
+        $this->actingAs($this->admin)->get('/pengaturan')->assertStatus(200)->assertDontSee('dev@alastengah.test');
+        $this->actingAs($this->admin)->delete("/pengaturan/users/{$dev->id}")->assertStatus(404);
+
+        $petugas = User::where('email', 'krajan@posyandu.id')->firstOrFail();
+        $this->actingAs($petugas)->get('/dev/monitor')->assertStatus(404);
+
+        // 3. Login sebagai Developer langsung diarahkan ke /dev/monitor (Mode Pantau Sistem Saja)
+        $this->post('/logout');
+        $this->post('/login', [
+            'email' => 'dev@alastengah.test',
+            'password' => 'DevStrong2026!',
+        ])->assertRedirect('/dev/monitor');
+
+        // 4. Di Mode Pantau Sistem: /dev/monitor tampil tanpa data warga Posyandu & akses ke /dashboard /penerima /pengaturan diarahkan balik ke /dev/monitor
+        $sampleCitizen = Penerima::firstOrFail();
+        $this->actingAs($dev)
+            ->get('/dev/monitor')
+            ->assertStatus(200)
+            ->assertSee('Pantau Sistem Aplikasi')
+            ->assertSee('MONITOR ONLY')
+            ->assertSee('Riwayat Aktivitas Aplikasi')
+            ->assertDontSee($sampleCitizen->nama)
+            ->assertDontSee($sampleCitizen->nik)
+            ->assertDontSee('mbg-sidebar-timeline')
+            ->assertDontSee('Export Laporan');
+
+        $this->actingAs($dev)->get('/dashboard')->assertRedirect('/dev/monitor');
+        $this->actingAs($dev)->get('/penerima/balita')->assertRedirect('/dev/monitor');
+        $this->actingAs($dev)->get('/pengaturan')->assertRedirect('/dev/monitor');
+        $this->actingAs($dev)->getJson('/master-ibu/search')->assertStatus(403);
+
+        // 5. Buka Semua Akses (Full Permission Mode) -> Developer dapat membuka seluruh halaman Posyandu & Super Admin!
+        $this->actingAs($dev)
+            ->post('/dev/monitor/toggle-access', ['enable' => 1])
+            ->assertRedirect('/dashboard');
+
+        $this->actingAs($dev)->get('/dashboard')->assertStatus(200)->assertSee('Mode Akses Penuh Developer Aktif');
+        $this->actingAs($dev)->get('/penerima/balita')->assertStatus(200)->assertSee('Data Balita');
+        $this->actingAs($dev)->get('/dusun')->assertStatus(200);
+        $this->actingAs($dev)->get('/pengaturan')->assertStatus(200);
+        $this->actingAs($dev)->get('/dev/monitor')->assertStatus(200)->assertSee('FULL PERMISSION');
+
+        // 6. Tutup Akses Data kembali -> akses Posyandu langsung terkunci lagi!
+        $this->actingAs($dev)
+            ->post('/dev/monitor/toggle-access', ['enable' => 0])
+            ->assertRedirect('/dev/monitor');
+
+        $this->actingAs($dev)->get('/dashboard')->assertRedirect('/dev/monitor');
+        $this->actingAs($dev)->get('/penerima/balita')->assertRedirect('/dev/monitor');
+    }
+
+    public function test_maintenance_mode_via_developer_monitor_and_telegram_bot(): void
+    {
+        $maintService = app(\App\Services\MaintenanceModeService::class);
+        $this->artisan('mbg:make-developer', [
+            '--email' => 'dev-maint@alastengah.test',
+            '--password' => 'DevMaint2026!',
+            '--name' => 'Dev Pemeliharaan',
+        ])->assertExitCode(0);
+        $dev = User::where('email', 'dev-maint@alastengah.test')->firstOrFail();
+        $petugas = User::where('email', 'krajan@posyandu.id')->firstOrFail();
+
+        config([
+            'backup.telegram_bot_token' => 'test-token-maint',
+            'backup.telegram_chat_id' => '999888777',
+            'backup.telegram_webhook_secret' => 'secret-maint-123',
+        ]);
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.telegram.org/*' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => ['message_id' => 77]], 200),
+        ]);
+
+        try {
+            // 1. Developer mengaktifkan Mode Pemeliharaan dari /dev/monitor dengan pesan & ETA kustom
+            $this->actingAs($dev)
+                ->post('/dev/monitor/maintenance', [
+                    'enable' => 1,
+                    'message' => 'Sedang peningkatan database Posyandu Desa Alastengah.',
+                    'eta' => '±10 menit',
+                ])
+                ->assertRedirect('/dev/monitor')
+                ->assertSessionHas('warning');
+
+            $this->assertTrue($maintService->isEnabled());
+
+            // 2. Developer tetap bebas akses /dev/monitor, melihat banner pemeliharaan, dan tetap bisa cek portal `/`
+            $this->actingAs($dev)
+                ->get('/dev/monitor')
+                ->assertStatus(200)
+                ->assertSee('PEMELIHARAAN AKTIF')
+                ->assertSee('Mode Pemeliharaan (HTTP 503) Aktif')
+                ->assertDontSee('Endpoint Monitoring Uptime Eksternal');
+
+            $this->actingAs($dev)->get('/')->assertStatus(200);
+
+            // 3. Logout -> publik melihat HTTP 503 bergaya Portal dengan pesan & ETA kustom, API cek NIK dapat 503 JSON
+            $this->post('/logout');
+
+            $this->get('/')
+                ->assertStatus(503)
+                ->assertSee('Kode HTTP 503')
+                ->assertSee('Sedang peningkatan database Posyandu Desa Alastengah.')
+                ->assertSee('±10 menit');
+
+            $this->postJson('/api/verifikasi-nik', ['nik' => '3513120101240001'])
+                ->assertStatus(503)
+                ->assertJsonPath('maintenance', true);
+
+            // 4. Jalur anti-terkunci: /login TETAP 200 OK
+            $this->get('/login')->assertStatus(200);
+
+            // 5. Petugas Dusun & Super Admin juga mendapat halaman 503 saat pemeliharaan aktif
+            $this->actingAs($petugas)->get('/dashboard')->assertStatus(503)->assertSee('Kode HTTP 503');
+            $this->actingAs($this->admin)->get('/dashboard')->assertStatus(503)->assertSee('Kode HTTP 503');
+
+            // 6. Webhook Bot Telegram TETAP bisa diakses untuk mematikan pemeliharaan via /maintenance off
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'secret-maint-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'message' => ['chat' => ['id' => 999888777], 'text' => '/maintenance off'],
+                ])
+                ->assertStatus(200);
+
+            $this->assertFalse($maintService->isEnabled());
+            $this->actingAs($petugas)->get('/dashboard')->assertStatus(200);
+
+            // 7. Bot Telegram juga bisa menyalakan kembali via /maintenance on <pesan> lalu mematikan via callback maint_off
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'secret-maint-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'message' => ['chat' => ['id' => 999888777], 'text' => '/maintenance on Sinkronisasi data bulanan'],
+                ])
+                ->assertStatus(200);
+
+            $this->assertTrue($maintService->isEnabled());
+            $this->assertSame('Sinkronisasi data bulanan', $maintService->getState()['message']);
+
+            $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'secret-maint-123')
+                ->postJson('/api/telegram/backup-webhook', [
+                    'callback_query' => [
+                        'id' => 'cb-maint-off',
+                        'data' => 'maint_off',
+                        'message' => ['message_id' => 77, 'chat' => ['id' => 999888777]],
+                    ],
+                ])
+                ->assertStatus(200);
+
+            $this->assertFalse($maintService->isEnabled());
+        } finally {
+            @unlink($maintService->filePath());
+        }
+    }
 }
 

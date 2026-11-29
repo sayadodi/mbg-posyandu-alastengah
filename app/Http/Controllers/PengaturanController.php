@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Dusun;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -16,7 +17,11 @@ class PengaturanController extends Controller
     {
         return view('pengaturan.index', [
             'user' => auth()->user(),
-            'usersList' => User::with('dusun')->orderBy('role')->orderBy('name')->get(),
+            'usersList' => User::with('dusun')
+                ->where('role', '!=', 'developer')
+                ->orderBy('role')
+                ->orderBy('name')
+                ->get(),
             'dusunList' => Dusun::orderBy('nama')->get(),
         ]);
     }
@@ -96,6 +101,7 @@ class PengaturanController extends Controller
             'target_user_id' => $created->id,
             'role' => $created->role,
         ]);
+        ActivityLog::record('user.create', "Membuat akun {$created->name} ({$created->role})", $created->dusun_id ? (int) $created->dusun_id : null);
 
         return redirect()
             ->route('pengaturan.index')
@@ -104,6 +110,8 @@ class PengaturanController extends Controller
 
     public function updateUser(Request $request, User $user)
     {
+        abort_if($user->isDeveloper(), 404);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
@@ -145,6 +153,7 @@ class PengaturanController extends Controller
             'target_user_id' => $user->id,
             'role' => $user->role,
         ]);
+        ActivityLog::record('user.update', "Memperbarui akun {$user->name} ({$user->role})", $user->dusun_id ? (int) $user->dusun_id : null);
 
         return redirect()
             ->route('pengaturan.index')
@@ -153,6 +162,8 @@ class PengaturanController extends Controller
 
     public function resetUserPassword(Request $request, User $user)
     {
+        abort_if($user->isDeveloper(), 404);
+
         $validated = $request->validate([
             'password' => ['required', 'string', 'confirmed', Password::min(8)->letters()->numbers()],
         ], [
@@ -169,6 +180,7 @@ class PengaturanController extends Controller
             'actor_id' => $request->user()->id,
             'target_user_id' => $user->id,
         ]);
+        ActivityLog::record('user.password', "Mereset kata sandi akun {$user->name}", $user->dusun_id ? (int) $user->dusun_id : null);
 
         return redirect()
             ->route('pengaturan.index')
@@ -177,6 +189,8 @@ class PengaturanController extends Controller
 
     public function destroyUser(Request $request, User $user)
     {
+        abort_if($user->isDeveloper(), 404);
+
         if ($user->id === $request->user()->id) {
             return redirect()
                 ->route('pengaturan.index')
@@ -197,6 +211,7 @@ class PengaturanController extends Controller
             'actor_id' => $request->user()->id,
             'target_user_id' => $targetId,
         ]);
+        ActivityLog::record('user.delete', "Menghapus akun {$nama}");
 
         return redirect()
             ->route('pengaturan.index')

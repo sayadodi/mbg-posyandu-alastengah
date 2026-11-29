@@ -742,14 +742,28 @@
                 })
                 .then(function (res) {
                     if (res.status === 429) {
-                        throw new Error('Terlalu banyak permintaan pengecekan. Mohon tunggu 1 menit lalu coba kembali.');
+                        var e429 = new Error('Terlalu banyak permintaan pengecekan (HTTP 429). Mohon tunggu 1 menit lalu coba kembali.');
+                        e429.friendly = true;
+                        throw e429;
+                    }
+                    if (res.status === 419) {
+                        var e419 = new Error('Sesi halaman telah berakhir (HTTP 419). Silakan muat ulang halaman lalu periksa kembali.');
+                        e419.friendly = true;
+                        throw e419;
+                    }
+                    if (res.status >= 500) {
+                        var e500 = new Error('Server sedang mengalami gangguan sementara (HTTP ' + res.status + '). Mohon tunggu beberapa detik lalu coba kembali.');
+                        e500.friendly = true;
+                        throw e500;
                     }
                     return res.json().then(function (json) {
                         if (!res.ok) {
                             var msg = (json && json.errors && json.errors.nik && json.errors.nik[0])
                                 || (json && json.message)
-                                || 'Data NIK tidak dapat diproses. Silakan periksa kembali.';
-                            throw new Error(msg);
+                                || 'Data NIK tidak dapat diproses (HTTP ' + res.status + '). Silakan periksa kembali.';
+                            var eVal = new Error(msg);
+                            eVal.friendly = true;
+                            throw eVal;
                         }
                         return json;
                     });
@@ -764,7 +778,14 @@
                 })
                 .catch(function (err) {
                     if (mount) mount.innerHTML = '';
-                    showError(err && err.message ? err.message : 'Koneksi terputus. Periksa jaringan internet Anda lalu coba kembali.');
+                    if (err && err.friendly) {
+                        showError(err.message);
+                        return;
+                    }
+                    showError('Koneksi internet terputus atau tidak stabil. Periksa jaringan Anda lalu coba kembali.');
+                    if (window.mbgNetworkGuard && navigator.onLine === false) {
+                        window.mbgNetworkGuard.show({ mode: 'offline' });
+                    }
                 })
                 .finally(function () {
                     if (submitBtn) {

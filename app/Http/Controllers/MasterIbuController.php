@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Dusun;
 use App\Models\MasterIbu;
 use App\Models\Penerima;
@@ -294,7 +295,9 @@ class MasterIbuController extends Controller
                 );
         }
 
+        $dusunId = (int) $masterIbu->dusun_id;
         $masterIbu->delete();
+        ActivityLog::record('master_ibu.delete', 'Menghapus 1 data Master Ibu', $dusunId);
 
         return redirect()
             ->route('master-ibu.index')
@@ -338,6 +341,12 @@ class MasterIbuController extends Controller
                     $synced += MasterIbu::bulkSync($batch, $scopedDusunId);
                 }
             });
+
+        ActivityLog::record(
+            'master_ibu.sync',
+            "Sinkronisasi Master Ibu ({$synced} data diproses)",
+            $scopedDusunId
+        );
 
         return redirect()
             ->route('master-ibu.index')

@@ -2,7 +2,37 @@
 <template id="mbg-partial-response"
           data-title="@yield('title', 'Dashboard')"
           data-url="{{ request()->fullUrl() }}"
-          data-sidebar-counts='@json(\App\Models\Penerima::categoryCountsFor(auth()->user()))'>
+          data-sidebar-counts='@json(auth()->user()?->canAccessPosyanduData() ? \App\Models\Penerima::categoryCountsFor(auth()->user()) : [])'>
+    @if (auth()->user()?->isDeveloper() && app(\App\Services\MaintenanceModeService::class)->isEnabled())
+        <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-3 py-3 px-5 mb-5 border border-danger border-dashed">
+            <div class="d-flex align-items-center gap-2 fs-7 fw-semibold text-gray-900">
+                <i class="bi bi-tools text-danger fs-4"></i>
+                <span><strong>Mode Pemeliharaan (HTTP 503) Aktif</strong> — Warga &amp; kader melihat halaman pemeliharaan, sedangkan akun Developer tetap bisa mengakses aplikasi.</span>
+            </div>
+            <form method="POST" action="{{ route('dev.maintenance') }}" data-no-partial class="mb-0">
+                @csrf
+                <input type="hidden" name="enable" value="0">
+                <button type="submit" class="btn btn-sm btn-danger fw-bold">
+                    <i class="bi bi-power me-1"></i>Buka Layanan Kembali
+                </button>
+            </form>
+        </div>
+    @endif
+    @if (auth()->user()?->hasDeveloperFullAccess())
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 py-3 px-5 mb-5 border border-warning border-dashed">
+            <div class="d-flex align-items-center gap-2 fs-7 fw-semibold text-gray-900">
+                <i class="bi bi-unlock-fill text-warning fs-4"></i>
+                <span><strong>Mode Akses Penuh Developer Aktif</strong> — Seluruh izin data Posyandu sedang dibuka.</span>
+            </div>
+            <form method="POST" action="{{ route('dev.toggle-access') }}" data-no-partial class="mb-0">
+                @csrf
+                <input type="hidden" name="enable" value="0">
+                <button type="submit" class="btn btn-sm btn-warning fw-bold">
+                    <i class="bi bi-lock-fill me-1"></i>Tutup Akses Data
+                </button>
+            </form>
+        </div>
+    @endif
     @yield('content')
 </template>
 <div id="mbg-partial-scripts">
@@ -53,6 +83,36 @@
                 <div class="d-flex flex-column flex-column-fluid">
                     <div id="kt_app_content" class="app-content flex-column-fluid">
                         <div id="kt_app_content_container" class="app-container container-fluid">
+                            @if (auth()->user()?->isDeveloper() && app(\App\Services\MaintenanceModeService::class)->isEnabled())
+        <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-3 py-3 px-5 mb-5 border border-danger border-dashed">
+            <div class="d-flex align-items-center gap-2 fs-7 fw-semibold text-gray-900">
+                <i class="bi bi-tools text-danger fs-4"></i>
+                <span><strong>Mode Pemeliharaan (HTTP 503) Aktif</strong> — Warga &amp; kader melihat halaman pemeliharaan, sedangkan akun Developer tetap bisa mengakses aplikasi.</span>
+            </div>
+            <form method="POST" action="{{ route('dev.maintenance') }}" data-no-partial class="mb-0">
+                @csrf
+                <input type="hidden" name="enable" value="0">
+                <button type="submit" class="btn btn-sm btn-danger fw-bold">
+                    <i class="bi bi-power me-1"></i>Buka Layanan Kembali
+                </button>
+            </form>
+        </div>
+    @endif
+    @if (auth()->user()?->hasDeveloperFullAccess())
+                                <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-3 py-3 px-5 mb-5 border border-warning border-dashed">
+                                    <div class="d-flex align-items-center gap-2 fs-7 fw-semibold text-gray-900">
+                                        <i class="bi bi-unlock-fill text-warning fs-4"></i>
+                                        <span><strong>Mode Akses Penuh Developer Aktif</strong> — Seluruh izin data Posyandu sedang dibuka.</span>
+                                    </div>
+                                    <form method="POST" action="{{ route('dev.toggle-access') }}" data-no-partial class="mb-0">
+                                        @csrf
+                                        <input type="hidden" name="enable" value="0">
+                                        <button type="submit" class="btn btn-sm btn-warning fw-bold">
+                                            <i class="bi bi-lock-fill me-1"></i>Tutup Akses Data
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
                             @yield('content')
                         </div>
                     </div>
@@ -64,6 +124,7 @@
     </div>
 </div>
 
+@include('partials.network-guard')
 @include('partials.scripts')
 <div id="mbg-page-scripts">
     @stack('scripts')

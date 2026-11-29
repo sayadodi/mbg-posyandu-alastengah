@@ -745,6 +745,14 @@
                 return;
             }
 
+            if (navigator.onLine === false && window.mbgNetworkGuard) {
+                window.mbgNetworkGuard.show({
+                    mode: 'offline',
+                    retry: function () { navigatePartial(url, pushHistory); }
+                });
+                return;
+            }
+
             activeController = new AbortController();
             setLoading(true);
 
@@ -760,7 +768,9 @@
             })
             .then(function (response) {
                 if (!response.ok && response.status !== 422) {
-                    throw new Error('HTTP ' + response.status);
+                    var httpErr = new Error('HTTP ' + response.status);
+                    httpErr.httpStatus = response.status;
+                    throw httpErr;
                 }
                 return response.text().then(function (html) {
                     return { html: html, finalUrl: response.url || url };
@@ -772,6 +782,23 @@
             .catch(function (err) {
                 if (err && err.name === 'AbortError') return;
                 setLoading(false);
+                if (window.mbgNetworkGuard) {
+                    if (navigator.onLine === false || !err || !err.httpStatus) {
+                        window.mbgNetworkGuard.show({
+                            mode: 'offline',
+                            retry: function () { navigatePartial(url, pushHistory); }
+                        });
+                        return;
+                    }
+                    if ([419, 429, 500, 502, 503, 504].indexOf(err.httpStatus) !== -1) {
+                        window.mbgNetworkGuard.show({
+                            mode: 'server',
+                            statusCode: err.httpStatus,
+                            retry: function () { navigatePartial(url, pushHistory); }
+                        });
+                        return;
+                    }
+                }
                 window.location.href = url;
             });
         }
@@ -836,6 +863,40 @@
 
         window.addEventListener('popstate', function () {
             navigatePartial(window.location.href, false);
+        });
+
+        /* ---------- Auto Keep-Alive Sesi & Token CSRF (Anti-HTTP 419) ---------- */
+        var KEEP_ALIVE_INTERVAL = 25 * 60 * 1000;
+        var lastKeepAliveAt = Date.now();
+        function refreshSessionCsrf() {
+            if (navigator.onLine === false || !window.fetch) return;
+            fetch("{{ route('session.keep-alive') }}", {
+                method: 'GET',
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(function (resp) { return resp.ok ? resp.json() : null; })
+            .then(function (data) {
+                if (!data || !data.csrf_token) return;
+                lastKeepAliveAt = Date.now();
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.setAttribute('content', data.csrf_token);
+                document.querySelectorAll('input[name="_token"]').forEach(function (inp) {
+                    inp.value = data.csrf_token;
+                });
+            })
+            .catch(function () {});
+        }
+        setInterval(function () {
+            if (!document.hidden) {
+                refreshSessionCsrf();
+            }
+        }, KEEP_ALIVE_INTERVAL);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && (Date.now() - lastKeepAliveAt) >= (20 * 60 * 1000)) {
+                refreshSessionCsrf();
+            }
         });
     })();
 </script>

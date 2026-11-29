@@ -1,6 +1,9 @@
 @php
     $headerUser = auth()->user();
+    $headerIsDeveloper = $headerUser?->isDeveloper() ?? false;
+    $headerDevFullAccess = $headerUser?->hasDeveloperFullAccess() ?? false;
     $headerIsSuperAdmin = $headerUser?->isSuperAdmin() ?? false;
+    $headerHomeUrl = $headerIsDeveloper && ! $headerDevFullAccess ? route('dev.monitor') : route('dashboard');
     $headerInitials = collect(explode(' ', $headerUser?->name ?? 'Admin Posyandu'))
         ->filter()
         ->take(2)
@@ -25,7 +28,7 @@
         </div>
 
         <div class="d-flex align-items-center flex-grow-1 flex-lg-grow-0">
-            <a href="{{ route('dashboard') }}" class="d-flex d-lg-none align-items-center text-decoration-none">
+            <a href="{{ $headerHomeUrl }}" class="d-flex d-lg-none align-items-center text-decoration-none">
                 <img src="{{ asset('assets/brand/logo-mark.svg') }}"
                      alt="Logo Posyandu Desa Alastengah"
                      width="32"
@@ -73,13 +76,26 @@
                                     <div class="fw-bold fs-5 text-truncate">{{ $headerUser?->name ?? 'Admin Posyandu' }}</div>
                                     <span class="fw-semibold text-muted fs-7 text-truncate">{{ $headerUser?->email }}</span>
                                     <span class="fw-semibold text-primary fs-8 text-truncate">
-                                        {{ $headerIsSuperAdmin ? 'Super Admin' : 'Petugas • ' . ($headerUser?->dusun?->nama ?? '-') }}
+                                        @if ($headerIsDeveloper)
+                                            {{ $headerDevFullAccess ? 'Developer · Mode Akses Penuh' : 'Developer · Pantau Sistem' }}
+                                        @else
+                                            {{ $headerIsSuperAdmin ? 'Super Admin' : 'Petugas • ' . ($headerUser?->dusun?->nama ?? '-') }}
+                                        @endif
                                     </span>
                                 </div>
                             </div>
                         </div>
 
                         <div class="separator my-2"></div>
+
+                        @if ($headerIsDeveloper)
+                            <div class="menu-item px-5">
+                                <a href="{{ route('dev.monitor') }}" class="menu-link px-5">
+                                    <span class="menu-icon"><i class="bi bi-cpu fs-3"></i></span>
+                                    <span class="menu-title">Pantau Sistem (Dev)</span>
+                                </a>
+                            </div>
+                        @endif
 
                         @if ($headerIsSuperAdmin)
                             <div class="menu-item px-5">

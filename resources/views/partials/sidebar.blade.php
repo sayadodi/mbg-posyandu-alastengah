@@ -1,22 +1,25 @@
 @php
     $currentUser = auth()->user();
+    $isDeveloper = $currentUser?->isDeveloper() ?? false;
+    $canAccessPosyandu = $currentUser?->canAccessPosyanduData() ?? false;
     $isSuperAdmin = $currentUser?->isSuperAdmin() ?? false;
-    $sidebarCounts = \App\Models\Penerima::categoryCountsFor($currentUser);
+    $sidebarCounts = $canAccessPosyandu ? \App\Models\Penerima::categoryCountsFor($currentUser) : [];
+    $brandHomeUrl = $isDeveloper && ! $canAccessPosyandu ? route('dev.monitor') : route('dashboard');
 
-    $categories = [
+    $categories = $canAccessPosyandu ? [
         ['step' => 1, 'kode' => 'bumil', 'label' => 'Ibu Hamil', 'url' => url('/penerima/bumil'), 'icon' => 'bi-person-circle', 'count' => $sidebarCounts['bumil'] ?? 0, 'active' => request()->is('penerima/bumil')],
         ['step' => 2, 'kode' => 'busui', 'label' => 'Ibu Menyusui', 'url' => url('/penerima/busui'), 'icon' => 'bi-person-badge', 'count' => $sidebarCounts['busui'] ?? 0, 'active' => request()->is('penerima/busui')],
         ['step' => 3, 'kode' => 'batita', 'label' => 'Batita', 'url' => url('/penerima/batita'), 'icon' => 'bi-person', 'count' => $sidebarCounts['batita'] ?? 0, 'active' => request()->is('penerima/batita')],
         ['step' => 4, 'kode' => 'balita', 'label' => 'Balita', 'url' => url('/penerima/balita'), 'icon' => 'bi-people', 'count' => $sidebarCounts['balita'] ?? 0, 'active' => request()->is('penerima/balita')],
-    ];
+    ] : [];
 
-    $settings = array_values(array_filter([
+    $settings = $canAccessPosyandu ? array_values(array_filter([
         ['label' => 'Master Ibu', 'url' => url('/master-ibu'), 'icon' => 'bi-person-vcard', 'active' => request()->is('master-ibu*')],
         $isSuperAdmin ? ['label' => 'Dusun', 'url' => url('/dusun'), 'icon' => 'bi-house-door', 'active' => request()->is('dusun*')] : null,
         $isSuperAdmin ? ['label' => 'Kolom Dinamis', 'url' => url('/kolom'), 'icon' => 'bi-sliders', 'active' => request()->is('kolom*')] : null,
         ['label' => 'Export Laporan', 'url' => url('/export'), 'icon' => 'bi-file-earmark-arrow-down', 'active' => request()->is('export*')],
         $isSuperAdmin ? ['label' => 'Pengaturan & Akun', 'url' => url('/pengaturan'), 'icon' => 'bi-gear', 'active' => request()->is('pengaturan*')] : null,
-    ]));
+    ])) : [];
 @endphp
 
 <div id="kt_app_sidebar" class="app-sidebar flex-column"
@@ -29,7 +32,7 @@
      data-kt-drawer-toggle="#kt_app_sidebar_mobile_toggle">
 
     <div class="app-sidebar-logo px-6" id="kt_app_sidebar_logo">
-        <a href="{{ route('dashboard') }}" class="d-flex align-items-center text-decoration-none min-w-0">
+        <a href="{{ $brandHomeUrl }}" class="d-flex align-items-center text-decoration-none min-w-0">
             <img src="{{ asset('assets/brand/logo-mark.svg') }}"
                  alt="Logo Posyandu Desa Alastengah"
                  width="36"
@@ -71,52 +74,69 @@
                      data-kt-menu="true"
                      data-kt-menu-expand="false">
 
-                    <div class="menu-item pt-2">
-                        <div class="menu-content">
-                            <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Ringkasan</span>
+                    @if ($isDeveloper)
+                        <div class="menu-item pt-2">
+                            <div class="menu-content">
+                                <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Developer</span>
+                            </div>
                         </div>
-                    </div>
 
-                    <div class="menu-item">
-                        <a class="menu-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
-                            <span class="menu-icon"><i class="bi bi-grid-1x2 fs-3"></i></span>
-                            <span class="menu-title">Dashboard</span>
-                        </a>
-                    </div>
-
-                    <div class="menu-item pt-5">
-                        <div class="menu-content">
-                            <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Data Penerima</span>
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->routeIs('dev.*') ? 'active' : '' }}" href="{{ route('dev.monitor') }}">
+                                <span class="menu-icon"><i class="bi bi-cpu fs-3"></i></span>
+                                <span class="menu-title">Pantau Sistem</span>
+                            </a>
                         </div>
-                    </div>
+                    @endif
 
-                    <div class="mbg-sidebar-timeline">
-                        @foreach ($categories as $item)
+                    @if ($canAccessPosyandu)
+                        <div class="menu-item {{ $isDeveloper ? 'pt-5' : 'pt-2' }}">
+                            <div class="menu-content">
+                                <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Ringkasan</span>
+                            </div>
+                        </div>
+
+                        <div class="menu-item">
+                            <a class="menu-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
+                                <span class="menu-icon"><i class="bi bi-grid-1x2 fs-3"></i></span>
+                                <span class="menu-title">Dashboard</span>
+                            </a>
+                        </div>
+
+                        <div class="menu-item pt-5">
+                            <div class="menu-content">
+                                <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Data Penerima</span>
+                            </div>
+                        </div>
+
+                        <div class="mbg-sidebar-timeline">
+                            @foreach ($categories as $item)
+                                <div class="menu-item">
+                                    <a class="menu-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}">
+                                        <span class="mbg-timeline-step" aria-hidden="true">{{ $item['step'] }}</span>
+                                        <span class="menu-icon"><i class="bi {{ $item['icon'] }} fs-3"></i></span>
+                                        <span class="menu-title">{{ $item['label'] }}</span>
+                                        <span class="mbg-timeline-count" data-sidebar-count="{{ $item['kode'] }}">{{ number_format($item['count']) }}</span>
+                                    </a>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        <div class="menu-item pt-5">
+                            <div class="menu-content">
+                                <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Pengelolaan</span>
+                            </div>
+                        </div>
+
+                        @foreach ($settings as $item)
                             <div class="menu-item">
                                 <a class="menu-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}">
-                                    <span class="mbg-timeline-step" aria-hidden="true">{{ $item['step'] }}</span>
                                     <span class="menu-icon"><i class="bi {{ $item['icon'] }} fs-3"></i></span>
                                     <span class="menu-title">{{ $item['label'] }}</span>
-                                    <span class="mbg-timeline-count" data-sidebar-count="{{ $item['kode'] }}">{{ number_format($item['count']) }}</span>
                                 </a>
                             </div>
                         @endforeach
-                    </div>
-
-                    <div class="menu-item pt-5">
-                        <div class="menu-content">
-                            <span class="menu-heading fw-bold text-uppercase fs-7 text-muted">Pengelolaan</span>
-                        </div>
-                    </div>
-
-                    @foreach ($settings as $item)
-                        <div class="menu-item">
-                            <a class="menu-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['url'] }}">
-                                <span class="menu-icon"><i class="bi {{ $item['icon'] }} fs-3"></i></span>
-                                <span class="menu-title">{{ $item['label'] }}</span>
-                            </a>
-                        </div>
-                    @endforeach
+                    @endif
 
                     <div class="menu-item pt-3">
                         <a class="menu-link" href="{{ route('portal.index') }}" target="_blank" data-no-partial>

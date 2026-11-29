@@ -55,6 +55,11 @@ class AuthController extends Controller
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
+        $request->session()->forget(\App\Models\User::SESSION_DEV_FULL_ACCESS);
+
+        if (Auth::user()?->isDeveloper()) {
+            return redirect()->route('dev.monitor');
+        }
 
         return redirect()->intended(route('dashboard'));
     }

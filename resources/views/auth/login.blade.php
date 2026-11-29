@@ -245,5 +245,6 @@
         });
     })();
 </script>
+@include('partials.network-guard')
 </body>
 </html>
