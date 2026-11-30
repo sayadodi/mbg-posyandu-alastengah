@@ -8,7 +8,18 @@
   </p>
 
   <p>
-    <a href="https://posyandu-alastengah.my.id" target="_blank">
+    <strong>🌐 Akses Aplikasi Live:</strong>
+    <a href="https://posyandu-alastengah.my.id/" target="_blank"><strong>https://posyandu-alastengah.my.id/</strong></a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://posyandu-alastengah.my.id/cakupan" target="_blank">Data Cakupan</a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://posyandu-alastengah.my.id/panduan" target="_blank">Panduan Warga</a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://posyandu-alastengah.my.id/login" target="_blank">Login Petugas</a>
+  </p>
+
+  <p>
+    <a href="https://posyandu-alastengah.my.id/" target="_blank">
       <img src="https://img.shields.io/badge/Portal%20Resmi-posyandu--alastengah.my.id-1B4332?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Portal Resmi Posyandu Desa Alastengah" />
     </a>
     <img src="https://img.shields.io/badge/Laravel-12.x-FF2D20?style=for-the-badge&logo=laravel&logoColor=white" alt="Laravel 12" />
@@ -20,7 +31,9 @@
 
   <br />
 
-  <img src="public/assets/brand/og-image.webp" alt="Tampilan Portal Resmi Posyandu Desa Alastengah" width="860" />
+  <a href="https://posyandu-alastengah.my.id/" target="_blank">
+    <img src="public/assets/brand/og-image.webp" alt="Tampilan Portal Resmi Posyandu Desa Alastengah" width="860" />
+  </a>
 </div>
 
 ---
